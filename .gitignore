@@ -1,0 +1,41 @@
+# Datasets, generated reports and model weights
+/data/*
+!/data/README.md
+/models/*
+!/models/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.joblib
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+/accounts.json
+
+# Python environment and tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local planning and organizer materials
+/AGENTS.md
+/roadmap.md
+/wiki/
+/PS2_1.pdf
+/PS2_THE_GHOST_POPULATION_Participant_Mission.pdf
+
+# Local batch inputs and results
+/input.jsonl
+/predictions.jsonl
+/output.jsonl
+/call_review.json

@@ -1,0 +1,7 @@
+# Team testing and training
+
+The private team server uses a single worker. Start it with `CUDA_VISIBLE_DEVICES=-1 HF_HUB_OFFLINE=1 .venv/bin/python -m src.team_server` on loopback port 8010. It expects a private `~/.local/share/biomatrix/accounts.json` mapping usernames to passwords and a separate random `trainer.key` in that directory. Restrict both to the owner. Expose only this authenticated port over HTTPS. The regular API on port 8000 is for local use.
+
+- At `/`, upload one batch per expected label. Use **Test current model** for independent checks and **Add training data** for verified examples. Keep one source recording, field session or camera sequence in a single split. Exact file matching cannot detect re-encoded copies. Team data persist under `data/team_lab/` until removed locally.
+- Select **Start training** to fit a CPU linear classifier on frozen BirdNET or DINOv2 features, optionally adding one named training set. Use the first four seconds for uploaded audio labels. Classes follow the existing vocabulary plus noise or empty frames. Checkpoint selection uses validation macro F1 over supported classes. Unfamiliar examples are excluded. These metrics differ from the species-only evaluation in the [evaluation report](../evaluation.md).
+- The live monitor covers workbench runs. Examples per second excludes feature extraction and validation. Elapsed time covers the full run. Each experiment writes `best.pt` and `metrics.json` inside its run directory. Serving weights stay unchanged. Open `/explore` for the original dashboard.

@@ -1,0 +1,288 @@
+"""FastAPI application for the biodiversity discovery dashboard."""
+
+import json
+from functools import lru_cache
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated
+
+import numpy as np
+import soundfile as sf
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+
+from .adaption_explain import explain as adaption_explain
+from .config import DASHBOARD, MODELS, PROCESSED, ROOT, WINDOW_SECONDS
+from .ecology import overview
+from .features import decode_audio, open_image, spectrogram
+from .fusion import fuse
+from .inference import get_models
+from .prepare import load_manifest
+
+app = FastAPI(title="Beyond the Canopy", version="0.1.0")
+app.mount("/static", StaticFiles(directory=DASHBOARD), name="static")
+
+
+def read_json(path, default=None):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+@lru_cache(maxsize=1)
+def catalog():
+    return {item.id: item for item in load_manifest()}
+
+
+def get_sample(identifier, modality=None):
+    item = catalog().get(identifier)
+    if item is None or (modality and item.modality != modality):
+        raise HTTPException(404, "Observation not found")
+    return item
+
+
+def sample_audio(item):
+    samples = decode_audio(
+        ROOT / item.path,
+        max_seconds=item.offset + WINDOW_SECONDS + 1,
+        sample_rate_target=32000,
+    )
+    start = int(item.offset * 32000)
+    end = start + int((item.duration or WINDOW_SECONDS) * 32000)
+    clip = samples[start:end]
+    if not len(clip):
+        raise ValueError("Audio sample is empty")
+    return clip
+
+
+def preview_signal(samples):
+    from scipy.signal import resample_poly
+
+    mono = resample_poly(samples, 1, 2).astype(np.float32)
+    wave = []
+    for chunk in np.array_split(mono, min(350, len(mono))):
+        wave.append([round(float(chunk.min()), 4), round(float(chunk.max()), 4)])
+    # Display the first analysis window as a compact actual log-mel matrix.
+    spec = spectrogram(mono)
+    columns = np.linspace(0, spec.shape[1] - 1, min(150, spec.shape[1]), dtype=int)
+    return {
+        "waveform": wave,
+        "spectrogram": np.round(spec[:, columns], 3).tolist(),
+        "duration_seconds": len(samples) / 32000,
+        "spectrogram_duration_seconds": min(len(samples) / 32000, WINDOW_SECONDS),
+        "sample_rate": 32000,
+    }
+
+
+@app.get("/")
+def index():
+    return FileResponse(DASHBOARD / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "audio_ready": (MODELS / "audio.pt").exists(),
+        "birdnet_ready": (MODELS / "birdnet_transfer.joblib").exists(),
+        "vision_ready": (MODELS / "vision.joblib").exists(),
+        "adaption": read_json(MODELS / "adaption_run.json", {}),
+    }
+
+
+@app.get("/api/ghost-population")
+def ghost_population():
+    folder = MODELS / "ghost_population"
+    report = read_json(folder / "summary.json")
+    plans = read_json(folder / "field_plan.json")
+    if not report or not plans:
+        raise HTTPException(503, "Run python -m src.ghost_population to prepare local results")
+    return {**report, "field_plan": plans}
+
+
+@app.get("/api/summary")
+def summary():
+    audit = read_json(PROCESSED / "audit.json", {})
+    audio = read_json(MODELS / "birdnet_metrics.json") or read_json(
+        MODELS / "audio_metrics.json", {}
+    )
+    vision_choice = read_json(MODELS / "vision_selection.json", {"prefix": "vision"})["prefix"]
+    vision = read_json(MODELS / f"{vision_choice}_metrics.json", {})
+    discovery = read_json(MODELS / "discovery.json", {})
+    return {
+        "ghost_population_ready": all(
+            (MODELS / "ghost_population" / f).is_file() for f in ("summary.json", "field_plan.json")
+        ),
+        "audit": audit,
+        "audio": audio,
+        "audio_baseline": read_json(MODELS / "audio_metrics.json", {}),
+        "vision": vision,
+        "vision_baseline": read_json(MODELS / "vision_metrics.json", {}),
+        "cluster_count": len(discovery.get("clusters", [])),
+        "investigation_count": len(discovery.get("queue", [])),
+        "adaption": read_json(MODELS / "adaption_run.json", {}),
+        "adaption_evaluation": read_json(MODELS / "adaption_evaluation.json", {}),
+        "application_evaluation": read_json(MODELS / "application_evaluation.json", {}),
+        "data_inventory": {
+            "annotated_soundscapes": 60
+            + len(
+                read_json(ROOT / "data/Western_Ghats/supplemental_selection.json", {}).get(
+                    "filenames", []
+                )
+            ),
+            "unlabelled_soundscapes": 12,
+            "wildlife_images": 2100,
+            "environmental_recordings": 2000,
+            "occurrence_records": 3000,
+            "weather_days": 946,
+        },
+    }
+
+
+@app.get("/api/samples")
+def samples(modality: str | None = None, kind: str | None = None, limit: int = 24):
+    pool = [
+        item
+        for item in catalog().values()
+        if item.split == "test"
+        and (not modality or item.modality == modality)
+        and (not kind or item.kind == kind)
+    ]
+    # Spread examples across groups and reference labels so the catalog is navigable.
+    groups = set()
+    labels = set()
+    selected = []
+    remaining = []
+    for item in pool:
+        label = (item.modality, tuple(item.labels), item.kind)
+        if item.group_id not in groups and label not in labels:
+            selected.append(item)
+            groups.add(item.group_id)
+            labels.add(label)
+        else:
+            remaining.append(item)
+    selected += remaining
+    return [item.model_dump(exclude={"path"}) for item in selected[: max(1, min(limit, 200))]]
+
+
+@app.get("/api/sample/{identifier:path}")
+def sample(identifier: str):
+    return get_sample(identifier).model_dump(exclude={"path"})
+
+
+@app.get("/api/media/{identifier:path}")
+def media(identifier: str):
+    item = get_sample(identifier)
+    if item.modality == "image":
+        return FileResponse(ROOT / item.path, media_type="image/jpeg")
+    buffer = BytesIO()
+    sf.write(buffer, sample_audio(item), 32000, format="WAV")
+    buffer.seek(0)
+    return StreamingResponse(buffer, media_type="audio/wav")
+
+
+@app.get("/api/discovery")
+def discovery():
+    return read_json(
+        MODELS / "discovery.json",
+        {"points": [], "clusters": [], "queue": [], "metrics": []},
+    )
+
+
+@app.get("/api/ecology")
+def ecology():
+    return overview()
+
+
+async def save_upload(file: UploadFile, directory: Path, stem: str):
+    suffix = Path(file.filename or "").suffix[:10]
+    path = directory / (stem + suffix)
+    size = 0
+    with path.open("wb") as output:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > 35 * 1024 * 1024:
+                raise HTTPException(413, "Upload limit is 35 MB per file")
+            output.write(chunk)
+    if not size:
+        raise HTTPException(400, "Empty upload")
+    return path
+
+
+@app.post("/api/analyze")
+async def analyze(
+    audio: Annotated[UploadFile | None, File()] = None,
+    image: Annotated[UploadFile | None, File()] = None,
+    audio_sample: Annotated[str | None, Form()] = None,
+    image_sample: Annotated[str | None, Form()] = None,
+    latitude: Annotated[float | None, Form()] = None,
+    longitude: Annotated[float | None, Form()] = None,
+    timestamp: Annotated[str | None, Form()] = None,
+    use_adaption: Annotated[bool, Form()] = True,
+):
+    if not any((audio, image, audio_sample, image_sample)):
+        raise HTTPException(400, "Choose an audio recording or image")
+    if latitude is not None and not -90 <= latitude <= 90:
+        raise HTTPException(422, "Invalid latitude")
+    if longitude is not None and not -180 <= longitude <= 180:
+        raise HTTPException(422, "Invalid longitude")
+    if audio and audio_sample or image and image_sample:
+        raise HTTPException(400, "Choose one source per modality")
+    try:
+        models = await run_in_threadpool(get_models)
+        evidence = []
+        visualization = None
+        selected = []
+        with TemporaryDirectory(prefix="canopy-observation-") as tmp:
+            temp = Path(tmp)
+            if audio or audio_sample:
+                if audio_sample:
+                    item = get_sample(audio_sample, "audio")
+                    selected.append(item)
+                    signal = await run_in_threadpool(sample_audio, item)
+                else:
+                    signal = await run_in_threadpool(
+                        decode_audio,
+                        await save_upload(audio, temp, "audio"),
+                        max_seconds=60,
+                        sample_rate_target=32000,
+                    )
+                evidence.append(await run_in_threadpool(models.analyze_audio, signal, 32000))
+                visualization = await run_in_threadpool(preview_signal, signal)
+            if image or image_sample:
+                if image_sample:
+                    item = get_sample(image_sample, "image")
+                    selected.append(item)
+                    image_path = ROOT / item.path
+                else:
+                    image_path = await save_upload(image, temp, "image")
+                picture = await run_in_threadpool(open_image, image_path)
+                picture.thumbnail((1600, 1600))
+                evidence.append(await run_in_threadpool(models.analyze_image, picture))
+        if len(selected) == 1 and len(evidence) == 1:
+            item = selected[0]
+            if latitude is None and longitude is None:
+                latitude, longitude = item.latitude, item.longitude
+            timestamp = timestamp or item.timestamp
+        prediction = fuse(evidence, latitude, longitude, timestamp)
+        if len(selected) > 1:
+            prediction.explanation += (
+                " The selected reference samples form a simulated combined observation."
+            )
+        if use_adaption:
+            prediction = await run_in_threadpool(adaption_explain, prediction)
+        return {
+            "prediction": prediction.model_dump(),
+            "visualization": visualization,
+            "samples": [item.model_dump(exclude={"path"}) for item in selected],
+            "simulated_pair": len(selected) > 1,
+            "audio_limit_seconds": 60,
+        }
+    except HTTPException:
+        raise
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            422,
+            f"Unable to process observation ({type(exc).__name__}). Check the file format and model setup.",
+        ) from exc

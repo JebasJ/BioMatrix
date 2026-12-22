@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#173d33">
+  <title>Beyond the Canopy · Biodiversity Intelligence</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark" aria-hidden="true">⌁</div><div><strong>Beyond the Canopy</strong><small>Biodiversity intelligence</small></div></div>
+    <nav aria-label="Main navigation">
+      <button class="nav-button active" data-view="overview"><span>▦</span> Overview</button>
+      <button class="nav-button" data-view="analyze"><span>◉</span> Analyze observation</button>
+      <button class="nav-button" data-view="discovery"><span>✳</span> Discovery</button>
+      <button class="nav-button" data-view="ecology"><span>⌖</span> Ecology</button>
+      <button class="nav-button" data-view="evaluation"><span>▤</span> Evaluation</button>
+      <button class="nav-button" data-view="ghost"><span>◌</span> Ghost Population</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="connection"><span class="connection-dot"></span><span id="connection-label">Connecting…</span></div><small>Ooty Hacks · Mission 02</small></div>
+  </aside>
+  <main>
+    <header class="topbar"><div><span class="breadcrumb">Field intelligence</span><h1 id="page-title">Overview</h1></div><div class="top-status" id="adaption-status">Checking Adaption…</div></header>
+    <div id="app" class="content" aria-live="polite"><div class="panel loading-state">Loading biodiversity data…</div></div>
+  </main>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

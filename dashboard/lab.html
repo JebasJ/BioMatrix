@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BioMatrix · Team lab</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f6f3;
+      color: #153c33;
+      font:
+        15px/1.5 system-ui,
+        sans-serif;
+    }
+    header {
+      background: #103c33;
+      color: white;
+    }
+    nav,
+    main {
+      max-width: 1130px;
+      margin: auto;
+      padding: 22px 24px;
+    }
+    nav,
+    .row {
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    nav strong {
+      font-size: 20px;
+      letter-spacing: -0.6px;
+    }
+    nav span {
+      margin-right: auto;
+      color: #b7dbc9;
+    }
+    a {
+      color: inherit;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 28px;
+      letter-spacing: -1px;
+    }
+    h2 {
+      font-size: 18px;
+    }
+    p,
+    small {
+      color: #577269;
+      font-size: 14px;
+    }
+    section {
+      background: #fff;
+      border: 1px solid #d9e2dc;
+      padding: 22px;
+      border-radius: 15px;
+      margin-top: 18px;
+      min-width: 0;
+    }
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      display: block;
+      margin-top: 13px;
+      min-width: 0;
+    }
+    input,
+    select,
+    button {
+      font: inherit;
+      font-size: 14px;
+      color: inherit;
+      border: 1px solid #c8d7cf;
+      background: white;
+      border-radius: 8px;
+      padding: 10px 12px;
+      width: 100%;
+      margin-top: 5px;
+    }
+    button {
+      width: auto;
+      cursor: pointer;
+      font-weight: 600;
+      margin: 0;
+    }
+    button:hover {
+      background: #e4f3ec;
+    }
+    button.primary {
+      background: #12644d;
+      color: white;
+      border: 0;
+      margin-top: 16px;
+      width: 100%;
+      padding: 12px;
+    }
+    button.primary:hover {
+      background: #104f41;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    input[type="file"] {
+      background: #f4f9f6;
+      padding: 16px;
+      border: 1px dashed #619b81;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      margin-top: 16px;
+    }
+    .tag {
+      font-size: 13px;
+      background: #e4f4e8;
+      border-radius: 8px;
+      padding: 5px 9px;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .stat {
+      background: #f3f7f4;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .stat b {
+      display: block;
+      font: 600 23px/1.4 system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    progress {
+      width: 100%;
+      accent-color: #13745a;
+      margin-top: 14px;
+      height: 11px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 14px;
+      text-align: left;
+      margin-top: 10px;
+    }
+    td,
+    th {
+      border-bottom: 1px solid #e7ece9;
+      padding: 10px 10px 10px 0;
+      white-space: nowrap;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    th {
+      color: #516b63;
+      font-weight: 500;
+    }
+    output {
+      display: block;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      font-size: 14px;
+      margin-top: 8px;
+      max-height: 135px;
+      overflow: auto;
+    }
+    .bad {
+      color: #a4381d;
+    }
+    .good {
+      color: #007157;
+    }
+    #run {
+      overflow-wrap: anywhere;
+    }
+    #chart {
+      width: 100%;
+      height: 60px;
+    }
+    fieldset {
+      margin: 0;
+      padding: 0;
+      border: none;
+      min-width: 0;
+    }
+    @media (max-width: 760px) {
+      .pair {
+        display: block;
+      }
+      main,
+      nav {
+        padding: 15px;
+      }
+      section {
+        padding: 16px;
+      }
+      nav span {
+        display: none;
+      }
+      .fields {
+        grid-template-columns: 1fr;
+      }
+      h1 {
+        font-size: 24px;
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <strong>BioMatrix</strong><span id="user">Team lab</span
+      ><a href="/explore">Explore dashboard ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="row">
+      <h1>Test & train</h1>
+      <button id="refresh">Refresh results</button>
+    </div>
+    <p id="error" class="bad" role="alert"></p>
+    <div class="pair">
+      <section>
+        <h2>Add samples</h2>
+        <p>
+          Choose files with the same label. Use a new batch for each species.
+        </p>
+        <form id="upload">
+          <fieldset id="batch">
+            <div class="fields">
+              <label
+                >Purpose<select name="purpose" id="purpose">
+                  <option value="test">Test current model</option>
+                  <option value="train">Add training data</option>
+                </select></label
+              >
+              <label
+                >Input<select name="modality" id="mode">
+                  <option value="audio">Audio · BirdNET</option>
+                  <option value="image">Image · DINOv2</option>
+                </select></label
+              >
+            </div>
+            <label
+              >Dataset or source name<input
+                name="dataset"
+                maxlength="64"
+                required
+                placeholder="e.g. Nilgiris field recordings"
+            /></label>
+            <label
+              >Expected label<select
+                name="expected"
+                id="label"
+                required
+              ></select
+            ></label>
+            <label
+              >Files<input type="file" id="files" multiple required
+            /></label>
+            <small id="hint"></small>
+            <button class="primary" id="submit">Run tests</button>
+          </fieldset>
+        </form>
+        <output id="notice" role="status"></output>
+        <small
+          >Use shareable files only. Team uploads are stored on this PC. Test
+          files stay out of training.</small
+        >
+      </section>
+      <section>
+        <div class="row">
+          <h2>Training monitor</h2>
+          <span class="tag" id="status">Idle</span>
+        </div>
+        <p id="run">No lab runs yet. Start an experiment below.</p>
+        <progress id="progress" value="0" max="1"></progress>
+        <div class="stats" id="stats"></div>
+        <div id="trend" hidden>
+          <small>Validation macro F1 by epoch · scale 0–1</small
+          ><canvas id="chart" width="800" height="100"></canvas>
+        </div>
+        <p id="summary"></p>
+        <small
+          >Speed measures classifier training only. Validation includes known
+          species and noise or empty frames.</small
+        >
+        <details id="controls">
+          <summary>Start training · trainer only</summary>
+          <p>
+            Train a separate CPU classifier on frozen features. The active model
+            stays unchanged.
+          </p>
+          <form id="train">
+            <div class="fields">
+              <label
+                >Model<select id="model" name="modality">
+                  <option value="audio">BirdNET head</option>
+                  <option value="image">DINOv2 head</option>
+                </select></label
+              >
+              <label
+                >Epochs<input
+                  type="number"
+                  min="1"
+                  max="50"
+                  name="epochs"
+                  value="10"
+                  required
+              /></label>
+            </div>
+            <label
+              >Training set<select name="dataset" id="sets"></select
+            ></label>
+            <small
+              >Check the source and labels first. Added audio uses the first
+              four seconds. Exact original files are skipped.</small
+            >
+            <label
+              >Private trainer key<input
+                type="password"
+                autocomplete="off"
+                id="key"
+                required
+            /></label>
+            <button class="primary" id="start">Start experiment</button>
+          </form>
+        </details>
+        <output id="trainMsg" role="status"></output>
+      </section>
+    </div>
+    <section>
+      <div class="row">
+        <h2>Team datasets</h2>
+        <span id="totals"></span>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Dataset</th>
+              <th>Use</th>
+              <th>Input</th>
+              <th>Files</th>
+              <th>Correct / scored</th>
+            </tr>
+          </thead>
+          <tbody id="groups"></tbody>
+        </table>
+      </div>
+      <p id="empty">Add your first batch above.</p>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Recent activity</h2>
+        <button id="export">Download CSV</button>
+      </div>
+      <p>
+        Latest 100 uploads. A pass requires the expected species or outcome.
+        Scores show model confidence.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>File</th>
+              <th>Member</th>
+              <th>Dataset</th>
+              <th>Expected</th>
+              <th>Prediction</th>
+              <th>Score</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      pct = (x) => (x == null ? "—" : (100 * x).toFixed(1) + "%");
+    let state,
+      active = false;
+    function options(el, pairs) {
+      el.replaceChildren(...pairs.map(([k, v]) => new Option(v, k)));
+    }
+    function labels() {
+      const audio = $("mode").value === "audio",
+        test = $("purpose").value === "test";
+      options($("label"), [
+        ...(test
+          ? [
+              ["unscored", "Unsure · skip scoring"],
+              ["unknown", "Unfamiliar species"],
+              ["ambiguous", "Ambiguous"],
+            ]
+          : [["", "Select a verified label"]]),
+        ["noise", audio ? "Environmental noise" : "Empty frame"],
+        ...state.classes[$("mode").value].map((n) => [n, n]),
+      ]);
+      $("files").value = "";
+      $("files").accept = audio
+        ? ".wav,.flac,.mp3,.ogg"
+        : ".png,.jpg,.jpeg,.webp";
+      $("hint").textContent =
+        "12 MB each · " +
+        (audio
+          ? "WAV, FLAC, MP3, OGG · up to 60 s" +
+            (test ? "" : " · label the first 4 s")
+          : "JPG, PNG, WebP · up to 20 MP");
+      $("submit").textContent = test ? "Run tests" : "Save training samples";
+    }
+    function sets() {
+      const current = $("sets").value;
+      options($("sets"), [
+        ["", "Original training data only"],
+        ...state.groups
+          .filter(
+            (g) => g.purpose === "train" && g.modality === $("model").value,
+          )
+          .map((g) => [
+            g.dataset,
+            "Original + " + g.dataset + " (" + g.n + ")",
+          ]),
+      ]);
+      if ([...$("sets").options].some((x) => x.value === current))
+        $("sets").value = current;
+    }
+    function table(id, rows) {
+      $(id).replaceChildren(
+        ...rows.map((values) => {
+          const tr = document.createElement("tr");
+          for (const v of values) {
+            const td = tr.insertCell();
+            td.textContent = v;
+            td.title = v;
+          }
+          if (id === "rows")
+            tr.lastChild.className = values.at(-1) === "Fail" ? "bad" : "good";
+          return tr;
+        }),
+      );
+    }
+    function monitor(r) {
+      active =
+        !!r &&
+        !["Completed", "Interrupted"].includes(r.status) &&
+        !r.status.startsWith("Failed");
+      $("start").disabled = active;
+      let h = r?.history || [],
+        last = h.at(-1);
+      $("status").textContent = r?.status || "Idle";
+      if (r) {
+        $("run").textContent =
+          (r.modality === "audio" ? "BirdNET" : "DINOv2") +
+          " · " +
+          (r.dataset || "Original data") +
+          " · Epoch " +
+          h.length +
+          "/" +
+          r.epochs +
+          " · " +
+          r.seconds +
+          " s";
+        $("progress").value = h.length / r.epochs;
+        $("summary").textContent = r.examples
+          ? r.examples +
+            " training examples (" +
+            r.added +
+            " added) · " +
+            r.validation +
+            " validation · Best macro F1 " +
+            pct(r.best)
+          : "Preparing features…";
+      }
+      $("stats").replaceChildren(
+        ...[
+          ["Examples / sec", last?.rate.toFixed(0)],
+          ["Training loss", last?.loss.toFixed(4)],
+          ["Validation top-1", pct(last?.accuracy)],
+          ["Validation macro F1", pct(last?.f1)],
+        ].map(([name, value]) => {
+          const div = document.createElement("div");
+          div.className = "stat";
+          div.textContent = name;
+          const b = document.createElement("b");
+          b.textContent = value || "—";
+          div.append(b);
+          return div;
+        }),
+      );
+      $("trend").hidden = !last;
+      const c = $("chart").getContext("2d");
+      c.clearRect(0, 0, 800, 100);
+      c.fillStyle = "#197858";
+      h.forEach((v, i) =>
+        c.fillRect(
+          (i * 800) / h.length,
+          100 - 100 * v.f1,
+          800 / h.length - 3,
+          100 * v.f1,
+        ),
+      );
+    }
+    async function request(url, init) {
+      const r = await fetch(url, init);
+      if (!r.ok) {
+        let e = await r.json().catch(() => ({}));
+        throw Error(
+          typeof e.detail === "string"
+            ? e.detail
+            : "Request failed (" + r.status + ")",
+        );
+      }
+      return r.json();
+    }
+    async function refresh() {
+      try {
+        const initial = !state;
+        state = await request("/lab/state");
+        $("error").textContent = "";
+        $("user").textContent = "Team lab  /  " + state.member;
+        if (initial) labels();
+        sets();
+        monitor(state.run);
+        $("empty").hidden = state.groups.length > 0;
+        $("totals").textContent =
+          state.groups.reduce((a, g) => a + g.n, 0) + " files";
+        table(
+          "groups",
+          state.groups.map((g) => [
+            g.dataset,
+            g.purpose,
+            g.modality,
+            g.n,
+            g.scored
+              ? g.hits + " / " + g.scored + " · " + pct(g.hits / g.scored)
+              : "—",
+          ]),
+        );
+        table(
+          "rows",
+          state.rows.map((r) => [
+            r.name,
+            r.member,
+            r.dataset,
+            r.expected,
+            r.result || "—",
+            pct(r.score),
+            r.purpose === "train"
+              ? "Saved"
+              : r.correct == null
+                ? "Unscored"
+                : r.correct
+                  ? "Pass"
+                  : "Fail",
+          ]),
+        );
+      } catch (e) {
+        $("error").textContent = e.message;
+      }
+    }
+    $("mode").onchange = $("purpose").onchange = labels;
+    $("model").onchange = sets;
+    $("refresh").onclick = refresh;
+    $("upload").onsubmit = async (e) => {
+      e.preventDefault();
+      const form = new FormData(e.target),
+        files = [...$("files").files],
+        messages = [];
+      let n = 0;
+      $("batch").disabled = true;
+      for (const file of files) {
+        $("notice").textContent =
+          "Processing " + ++n + " of " + files.length + "…";
+        form.set("file", file);
+        try {
+          if (file.size > 12 * 1024 * 1024) throw Error("Over 12 MB");
+          const r = await request("/lab/sample", {
+            method: "POST",
+            body: form,
+          });
+          messages.push(file.name + " — " + (r.result || "saved"));
+        } catch (err) {
+          messages.push(file.name + " — " + err.message);
+        }
+      }
+      $("notice").textContent = messages.join("\n");
+      $("batch").disabled = false;
+      $("files").value = "";
+      await refresh();
+    };
+    $("train").onsubmit = async (e) => {
+      e.preventDefault();
+      $("start").disabled = true;
+      try {
+        await request("/lab/start", {
+          method: "POST",
+          body: new FormData(e.target),
+          headers: { "X-Trainer": $("key").value },
+        });
+        $("controls").open = false;
+        $("trainMsg").textContent = "";
+        active = true;
+      } catch (err) {
+        $("trainMsg").textContent = err.message;
+      }
+      $("key").value = "";
+      await refresh();
+    };
+    $("export").onclick = () => {
+      const keys = [
+        "created",
+        "member",
+        "name",
+        "dataset",
+        "modality",
+        "purpose",
+        "expected",
+        "result",
+        "score",
+        "correct",
+      ];
+      const quote = (x) => {
+        let s = String(x ?? "");
+        return (
+          '"' + (/^[\s=+@-]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"'
+        );
+      };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob(
+          [
+            [
+              keys.join(","),
+              ...state.rows.map((r) => keys.map((k) => quote(r[k])).join(",")),
+            ].join("\r\n"),
+          ],
+          { type: "text/csv" },
+        ),
+      );
+      a.download = "biomatrix-recent.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    refresh();
+    const stream = new EventSource("/lab/live");
+    stream.onmessage = (e) => monitor(JSON.parse(e.data));
+    stream.onerror = () => {
+      $("status").textContent = "Reconnecting…";
+    };
+    stream.onopen = () => {
+      if (state) refresh();
+    };
+  </script>
+</html>
