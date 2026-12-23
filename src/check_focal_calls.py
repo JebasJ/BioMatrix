@@ -56,7 +56,7 @@ def summarize(records, predictions, reference):
     }
 
 
-def main():
+def compare_recordings(arms):
     torch.set_num_threads(4)
     records = recordings()
     report = {
@@ -66,7 +66,7 @@ def main():
         "over_60_seconds": sum(r["seconds"] > 60 for r in records),
         "predictions": {},
     }
-    for arm in ("baseline", "margin_review", "screened_full", "noise_review"):
+    for arm in arms:
         model = WildlifeModels(audio_variant=arm)
         results = []
         for row in records:
@@ -90,6 +90,11 @@ def main():
             raise ValueError("Review policy changed a candidate ranking")
         report[arm] = summarize(records, results, reference)
         print(arm, report[arm], flush=True)
+    return report
+
+
+def main():
+    report = compare_recordings(("baseline", "margin_review", "screened_full", "noise_review"))
     OUT.mkdir(exist_ok=True)
     (OUT / "focal.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 

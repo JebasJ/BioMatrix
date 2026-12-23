@@ -1,14 +1,18 @@
 """Cluster predicted unfamiliar samples using learned representations."""
 
+import argparse
 import json
 from collections import Counter
 
+import joblib
 import numpy as np
+from scipy.cluster.hierarchy import fcluster, linkage
 from sklearn.cluster import HDBSCAN
 from sklearn.decomposition import PCA
 
 from .config import MODELS, PROCESSED, SEED
 from .open_set import unit_vectors
+from .shared_neighbors import shared_clusters
 
 
 def review_candidates(scores, classes):
@@ -41,6 +45,41 @@ def density_clusters(embeddings):
         min_samples=3,
         metric="euclidean",
     ).fit_predict(embeddings)
+
+
+def visual_knn_clusters(embeddings, groups, *, bg_basis=None, k=5, cutoff=0.55):
+    """Validation-selected empty-frame SVD suppression + union-kNN complete linkage."""
+    u = unit_vectors(embeddings)
+    if bg_basis is not None and len(bg_basis):
+        comp = np.asarray(bg_basis, dtype=np.float32)
+        if comp.shape[1] == u.shape[1]:
+            u = unit_vectors(u - (u @ comp.T) @ comp)
+    n = len(u)
+    labels = np.full(n, -1, dtype=int)
+    if n < 4:
+        return labels
+    grp = np.asarray(groups)
+    sim = np.clip(u @ u.T, -1.0, 1.0)
+    dist = 1.0 - sim
+    cross = grp[:, None] != grp[None, :]
+    adj = np.zeros((n, n), dtype=bool)
+    for i in range(n):
+        others = np.flatnonzero(cross[i])
+        if not len(others):
+            continue
+        kk = min(k, len(others))
+        top = others[np.argpartition(-sim[i, others], kk - 1)[:kk]]
+        adj[i, top] = True
+    graph = adj | adj.T
+    eff_dist = np.where(graph | (~cross), dist, np.minimum(1.0, dist + 0.35))
+    np.fill_diagonal(eff_dist, 0.0)
+    tree = linkage(eff_dist[np.triu_indices(n, 1)].clip(0.0), method="complete")
+    assigned = fcluster(tree, cutoff, criterion="distance")
+    for c in np.unique(assigned):
+        members = assigned == c
+        if len(set(grp[members])) < 2:
+            assigned[members] = -1
+    return assigned
 
 
 def subgroup_metrics(rows, classes, outcomes, points):
@@ -80,7 +119,7 @@ def subgroup_metrics(rows, classes, outcomes, points):
     return result
 
 
-def main():
+def main(*, shared=False, production=False):
     all_clusters = []
     all_points = []
     metrics = []
@@ -98,7 +137,13 @@ def main():
         )
         index_file = "audio_index.jsonl" if modality == "audio" else f"{model_prefix}_index.jsonl"
         metadata = [json.loads(line) for line in (PROCESSED / index_file).read_text().splitlines()]
-        data = np.load(MODELS / f"{model_prefix}_test.npz")
+        archive = MODELS / f"{model_prefix}_test.npz"
+        if production and modality == "audio":
+            archive = (
+                PROCESSED.parent / "expansion/experiments/audio_production/original_scores.npz"
+            )
+        with np.load(archive, allow_pickle=False) as cached:
+            data = {name: cached[name] for name in cached.files}
         rows = [metadata[int(j)] for j in data["indices"]]
         # Explicit unknown outcome; ambiguous and environmental observations are evaluated separately.
         selected = np.flatnonzero(data["outcomes"] == "unknown")
@@ -113,7 +158,24 @@ def main():
             continue
         embeddings = unit_vectors(data["embeddings"][selected])
         coords = PCA(n_components=2, random_state=SEED).fit_transform(embeddings)
-        labels = density_clusters(embeddings)
+        if modality == "audio" and (shared or production):
+            from .train_calls import session
+
+            groups = [session(rows[i]) for i in selected]
+            labels = shared_clusters(embeddings, groups)
+            clustering_method = "shared_neighbors"
+        elif modality == "image" and production:
+            groups = [rows[i]["group_id"] for i in selected]
+            bundle_path = MODELS / f"{model_prefix}.joblib"
+            bg_basis = (
+                joblib.load(bundle_path).get("empty_bg_basis") if bundle_path.exists() else None
+            )
+            labels = visual_knn_clusters(embeddings, groups, bg_basis=bg_basis, k=5, cutoff=0.55)
+            clustering_method = "empty_svd4_union_knn_k5_c055"
+        else:
+            groups = [rows[i]["group_id"] for i in selected]
+            labels = density_clusters(embeddings)
+            clustering_method = "hdbscan_density"
         points = []
         for position, index in enumerate(selected):
             row = metadata[int(data["indices"][index])]
@@ -148,13 +210,7 @@ def main():
             representative = max(members, key=lambda point: point["novelty"])
             cluster_id = f"{modality}-{label}"
             novelty = float(np.mean([point["novelty"] for point in members]))
-            recurrence = len(
-                {
-                    metadata[int(data["indices"][selected[i]])]["group_id"]
-                    for i, c in enumerate(labels)
-                    if c == label
-                }
-            )
+            recurrence = len({groups[i] for i, c in enumerate(labels) if c == label})
             priority = min(1, 0.55 * novelty + 0.35 * min(recurrence / 5, 1) + 0.1)
             cluster = {
                 "id": cluster_id,
@@ -190,14 +246,25 @@ def main():
                     "reason": "Isolated unfamiliar observation",
                 }
             )
+        from .recurrence import pair_scores, reference_pairs
+
+        sel_rows = [rows[i] for i in selected]
+        mod_classes = json.loads((MODELS / f"{model_prefix}_metrics.json").read_text())["classes"]
+        cross_p, truth_p = reference_pairs(sel_rows, mod_classes)
+        pstats = pair_scores(labels, cross_p, truth_p)
         metrics.append(
             {
                 "modality": modality,
+                "clustering_method": clustering_method,
                 "observations": len(points),
                 "clusters": len(set(labels) - {-1}),
                 "unclustered": len(unclustered),
                 "unclustered_share": len(unclustered) / len(points),
+                "coverage": 1.0 - len(unclustered) / len(points),
                 "reference_label_purity": float(correct / total) if total else None,
+                "pair_f1": pstats["f1"],
+                "pair_precision": pstats["precision"],
+                "pair_recall": pstats["recall"],
                 "scope": "Predicted unknown samples, grouped without reference labels; purity uses held-out annotations.",
             }
         )
@@ -217,9 +284,35 @@ def main():
         "metrics": metrics,
         "queue": sorted(queue, key=lambda item: -item["priority"]),
     }
-    (MODELS / "discovery.json").write_text(json.dumps(report, indent=2))
+    path = MODELS / "discovery.json"
+    if production:
+        path = (
+            MODELS / "audio_production" / ("shared_neighbors.json" if shared else "discovery.json")
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+    elif shared:
+        path = MODELS / "discovery_experiment" / "shared_neighbors.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+    if shared or production:
+        report["audio_clustering"] = "shared_neighbors"
+    if production:
+        from .config import PRODUCTION_AUDIO
+
+        report["audio_policy"] = PRODUCTION_AUDIO
+        report["visual_clustering"] = "empty_svd4_union_knn_k5_c055"
+    path.write_text(json.dumps(report, indent=2))
     print("Discovery:", json.dumps(metrics), flush=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--shared-neighbors",
+        action="store_true",
+        help="Write a separate cross-session audio review without replacing discovery.json",
+    )
+    parser.add_argument(
+        "--production", action="store_true", help="Use the guarded audio replay archive"
+    )
+    args = parser.parse_args()
+    main(shared=args.shared_neighbors, production=args.production)

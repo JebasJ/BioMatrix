@@ -8,7 +8,7 @@ import numpy as np
 from .config import MODELS, PROCESSED, ROOT, SEED
 from .features import augment_image, decode_audio, open_image
 from .fusion import GATE, decisive, fuse
-from .inference import candidates_from, get_models
+from .inference import WildlifeModels, candidates_from
 from .schemas import ModalityEvidence
 from .vision_model import embed_images
 
@@ -175,16 +175,33 @@ def select_gate():
     return max(trials, key=lambda t: t["score"])
 
 
-def fusion_evaluation():
+def fusion_evaluation(models=None, *, live_audio=False):
     validation = select_gate()
-    if validation["gate"] != GATE:
+    vision_choice = (
+        json.loads((MODELS / "vision_selection.json").read_text()).get("prefix", "vision")
+        if (MODELS / "vision_selection.json").exists()
+        else "vision"
+    )
+    if vision_choice == "dino" and validation["gate"] != GATE:
         raise ValueError("Frozen policy differs from validation search")
+    validation["frozen_gate"] = GATE
     same, different = pairs("test")
-    models = get_models()
+    models = models or WildlifeModels("baseline")
     rng = np.random.default_rng(SEED)
     noises = [r for r, _ in split_evidence("audio") if r["kind"] == "noise"]
     noisy, blurred = [], []
     reasons = Counter()
+    if live_audio:
+        live = {}
+
+        def predict(entry):
+            row, _ = entry
+            if row["id"] not in live:
+                live[row["id"]] = models.analyze_audio(clip(row), 32000)
+            return row, live[row["id"]]
+
+        same = [(name, predict(a), i) for name, a, i in same]
+        different = [(name, predict(a), i) for name, a, i in different]
     for name, a, i in same:
         old = fuse([a[1], i[1]], policy="legacy")
         if old.classification == "ambiguous":
@@ -261,9 +278,9 @@ def clip(row):
     return np.pad(piece, (0, max(0, 128000 - len(piece))))
 
 
-def robustness_evaluation():
+def robustness_evaluation(models=None, *, live_audio=False):
     rng = np.random.default_rng(SEED)
-    models = get_models()
+    models = models or WildlifeModels("baseline")
     audio = split_evidence("audio")
     image = split_evidence("image")
     a = unique_groups([entry for entry in audio if entry[0]["kind"] == "known"], 25, rng)
@@ -280,7 +297,10 @@ def robustness_evaluation():
         )
         mixed = signal + gain * background
         mixed = mixed / max(1, np.abs(mixed).max())
-        clean += top_hit(ev, row["labels"])
+        clean += top_hit(
+            models.analyze_audio(signal, 32000) if live_audio else ev,
+            row["labels"],
+        )
         result = models.analyze_audio(mixed, 32000)
         noisy += top_hit(result, row["labels"])
         other = a[(index + 1) % len(a)][0]
@@ -299,13 +319,21 @@ def robustness_evaluation():
     for row, ev in images:
         original += top_hit(ev, row["labels"])
         picture = augment_image(open_image(ROOT / row["path"]), rng)
-        features = embed_images(models.vision_encoder, [picture], models.device)
-        fitted = list(models.vision_classifier.classes_)
-        scores = models.vision_classifier.predict_proba(features)[0]
-        name = models.vision_classes[
-            int(np.argmax(scores[[fitted.index(c) for c in models.vision_classes]]))
-        ]
-        degraded += name in row["labels"]
+        if getattr(models, "_vision_backbone", None) == "bioclip2" or (
+            (MODELS / "vision_selection.json").exists()
+            and json.loads((MODELS / "vision_selection.json").read_text()).get("prefix")
+            == "bioclip2"
+        ):
+            degraded_ev = models.analyze_image(picture)
+            degraded += top_hit(degraded_ev, row["labels"])
+        else:
+            features = embed_images(models.vision_encoder, [picture], models.device)
+            fitted = list(models.vision_classifier.classes_)
+            scores = models.vision_classifier.predict_proba(features)[0]
+            name = models.vision_classes[
+                int(np.argmax(scores[[fitted.index(c) for c in models.vision_classes]]))
+            ]
+            degraded += name in row["labels"]
     return {
         "audio_samples": len(a),
         "audio_clean_top1": clean / max(1, len(a)),

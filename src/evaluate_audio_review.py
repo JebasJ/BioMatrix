@@ -120,6 +120,11 @@ def compare_policy(samples, pred, groups):
     scores, _, _, original = pred
     base = np.asarray(original)
     new = np.asarray(review_decisions(scores, samples.prior, samples.context, base))
+    return compare_decisions(samples, scores, groups, base, new, "margin_review"), new
+
+
+def compare_decisions(samples, scores, groups, base, new, name):
+    """Measure matched changes in acceptance with session-level paired intervals."""
     groups = np.asarray(groups)
     m = masks(samples, scores)
     delta = (new == "known").astype(int) - (base == "known").astype(int)
@@ -127,7 +132,7 @@ def compare_policy(samples, pred, groups):
         "support": {name: int(mask.sum()) for name, mask in m.items()},
         "groups": len(np.unique(groups)),
         "default": counts(m, base),
-        "margin_review": counts(m, new),
+        name: counts(m, new),
         "demoted": int((delta < 0).sum()),
         "promoted": int((delta > 0).sum()),
         "unknown_or_noise_changed": int(
@@ -142,7 +147,7 @@ def compare_policy(samples, pred, groups):
             result[key + "_delta_95pct"] = interval(effect[mask], groups[mask])
             changes = [effect[mask & (groups == g)].mean() for g in np.unique(groups[mask])]
             result[key + "_mean_group_delta"] = float(np.mean(changes))
-    return result, new
+    return result
 
 
 def pair_results(rows, classes, pred, decisions):

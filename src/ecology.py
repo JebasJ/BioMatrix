@@ -3,11 +3,12 @@
 import csv
 from collections import Counter, defaultdict
 from functools import lru_cache
-from math import radians, sin, cos, asin, sqrt
+from math import asin, cos, radians, sin, sqrt
+
+import numpy as np
 
 from .config import DATA
-from .prepare import canonical, as_float
-import numpy as np
+from .prepare import as_float, canonical
 
 
 def distance_km(lat1, lon1, lat2, lon2):

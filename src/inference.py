@@ -13,9 +13,11 @@ from scipy.signal import resample_poly
 
 from .acoustic import encode_windows, legacy_inputs, load_detector, score_windows, transfer_scores
 from .audio_model import AudioEncoder
-from .audio_review import recover_unknowns, review_decisions, wildlife_evidence
+from .audio_production import POLICY, guarded_scores
+from .audio_review import recover_unknowns, reference_decisions, review_decisions, wildlife_evidence
 from .birdnet_features import BIRDNET_ALIASES, BirdnetEncoder
-from .config import MODELS, SAMPLE_RATE, WINDOW_SECONDS
+from .clean_pipeline import CLEAN_HYBRID_BN, clean_hybrid_scores
+from .config import MODELS, PRODUCTION_AUDIO, SAMPLE_RATE, WINDOW_SECONDS
 from .features import (
     audio_quality,
     audio_window,
@@ -34,7 +36,7 @@ def candidates_from(probabilities, classes, modality, limit=5, minimum=0.025):
             confidence=float(probabilities[index]),
             modalities=[modality],
         )
-        for index in np.argsort(probabilities)[::-1][:limit]
+        for index in np.argsort(-probabilities, kind="stable")[:limit]
         if probabilities[index] >= minimum
     ]
 
@@ -51,8 +53,12 @@ def _resolve_device(device=None):
 
 
 class WildlifeModels:
+    """Use an explicit variant for evaluation. Live callers use get_models()."""
+
     def __init__(self, audio_variant="baseline", device=None):
         if audio_variant not in (
+            PRODUCTION_AUDIO,
+            "guarded_birdnet",
             "baseline",
             "candidate",
             "hybrid",
@@ -62,10 +68,20 @@ class WildlifeModels:
             "screened_full",
             "margin_review",
             "noise_review",
+            "reference_rank",
+            "reference_review",
         ):
             raise ValueError("Unknown audio variant")
         self.audio_variant = audio_variant
-        self.use_review = audio_variant in ("margin_review", "noise_review")
+        self.use_review = audio_variant in (
+            "margin_review",
+            "noise_review",
+            "reference_rank",
+            "reference_review",
+        )
+        self._ranker = None
+        self._review_bank = None
+        self._production_bank = None
         self.use_expanded = audio_variant in ("expanded", "screened")
         torch.set_num_threads(4)
         self.device = _resolve_device(device)
@@ -93,6 +109,8 @@ class WildlifeModels:
         self._vision_prototypes: Any = None
         self._vision_calibration: Any = None
         self._vision_encoder: Any = None
+        self._megadetector: Any = None
+        self._vision_backbone: str = "resnet18"
         self.detector: Any = None
 
     def _ensure_audio_meta(self):
@@ -127,9 +145,13 @@ class WildlifeModels:
             if self._audio_loaded:
                 return
             self._ensure_audio_meta()
+            mapped_variant = self.audio_variant in ("guarded_birdnet", "clean_hybrid")
             folder = (
                 MODELS
-                if self.audio_variant == "baseline" or self.use_review or self.use_expanded
+                if self.audio_variant == "baseline"
+                or mapped_variant
+                or self.use_review
+                or self.use_expanded
                 else MODELS / "acoustic_candidate"
             )
             if self.audio_variant == "targeted":
@@ -140,24 +162,53 @@ class WildlifeModels:
                 transfer = joblib.load(folder / "birdnet_transfer.joblib")
                 if transfer["classes"] != self._audio_classes:
                     raise ValueError("Acoustic checkpoints disagree on species ordering")
-                if self.use_review and (
+                if (self.use_review or mapped_variant) and (
                     transfer.get("aliases") or not transfer.get("use_global_context")
                 ):
                     raise ValueError("Audio review requires the original BirdNET classifier")
                 aliases = (
                     BIRDNET_ALIASES
-                    if self.use_expanded or self.use_review
+                    if self.use_expanded or self.use_review or mapped_variant
                     else transfer.get("aliases")
                 )
                 self._birdnet = BirdnetEncoder(
                     self.device,
                     transfer["classes"],
                     aliases,
-                    separate_human=self.audio_variant == "noise_review",
+                    separate_human=self.audio_variant == "noise_review" or mapped_variant,
                 )
-                if self.use_review and not self._birdnet.matched.all():
+                if (self.use_review or mapped_variant) and not self._birdnet.matched.all():
                     raise ValueError("Missing species in mapped review vocabulary")
                 self._transfer = transfer
+                if self.audio_variant == "clean_hybrid":
+                    # Warm up TorchScript on silence for exact input-order repeatability.
+                    self._birdnet.encode([np.zeros(128000, np.float32)], 32000)
+                elif self.audio_variant == "guarded_birdnet":
+                    from .audio_rank import OUT, load_references
+
+                    if (OUT / "references.npz").is_file():
+                        self._production_bank = load_references(
+                            self._audio_classes, self._birdnet.model_path
+                        )
+                    else:
+                        raise FileNotFoundError(
+                            "Guarded BirdNET requires models/audio_rank/references.npz. "
+                            "Build it with python -m src.evaluate_audio_rank --bank-only."
+                        )
+                elif self.audio_variant == "reference_rank":
+                    from .audio_rank import load_ranker
+
+                    self._ranker = load_ranker(self._audio_classes, self._birdnet.model_path)
+                elif self.audio_variant == "reference_review":
+                    from .audio_rank import load_references
+
+                    self._review_bank = load_references(
+                        self._audio_classes, self._birdnet.model_path
+                    )
+                    # TorchScript specializes after its first forward pass. Use
+                    # silence for that pass so the first real gap is comparable
+                    # to later ones near the review cutoff.
+                    self._birdnet.encode([np.zeros(128000, np.float32)], 32000)
                 if self.use_expanded:
                     from .audio_expansion import EXPERIMENT
 
@@ -173,6 +224,8 @@ class WildlifeModels:
                         raise ValueError("Expanded head does not match baseline")
                 elif not self.use_review and self.audio_variant not in (
                     "baseline",
+                    "guarded_birdnet",
+                    "clean_hybrid",
                     "screened_full",
                 ):
                     self._call_detector = load_detector(transfer, self.device)
@@ -199,8 +252,11 @@ class WildlifeModels:
             vision = joblib.load(MODELS / f"{choice}.joblib")
             self._vision_choice = choice
             self._vision_bundle = vision
+            self._vision_backbone = vision.get("backbone", "resnet18")
             self._vision_name = (
-                "DINOv2 self-supervised visual embeddings"
+                "BioCLIP-2 (ViT-L/14) + MegaDetector v1000-larch visual embeddings"
+                if choice == "bioclip2"
+                else "DINOv2 self-supervised visual embeddings"
                 if choice == "dino"
                 else "Pretrained visual embeddings"
             )
@@ -217,9 +273,15 @@ class WildlifeModels:
             if self._vision_loaded:
                 return
             self._ensure_vision_meta()
-            backbone = self._vision_bundle.get("backbone", "resnet18")
+            backbone = self._vision_backbone
             self._vision_encoder = load_encoder(self.device, backbone)
-            self._vision_bundle = None
+            if backbone == "bioclip2":
+                from .vision_bioclip import MEGADETECTOR_ONNX, MegaDetectorONNX
+
+                if MEGADETECTOR_ONNX.is_file():
+                    self._megadetector = MegaDetectorONNX(MEGADETECTOR_ONNX)
+            else:
+                self._vision_bundle = None
             self._vision_loaded = True
 
     @property
@@ -316,6 +378,7 @@ class WildlifeModels:
         starts = list(range(max(1, math.ceil(duration / WINDOW_SECONDS))))
         starts = [start * WINDOW_SECONDS for start in starts]
         clips = [audio_window(base_samples, start) for start in starts]
+        review_notes = []
         if self.birdnet is not None:
             if sample_rate != 32000:
                 samples = resample_poly(samples, 32000, sample_rate).astype(np.float32)
@@ -336,7 +399,26 @@ class WildlifeModels:
             prior, embeddings, context, calls = [
                 np.concatenate(parts) if parts[0] is not None else None for parts in zip(*chunks)
             ]
-            if self.use_expanded or self.use_review:
+            if self.audio_variant == "clean_hybrid":
+                probabilities, noise, novelty, outcomes = clean_hybrid_scores(
+                    self.transfer,
+                    prior,
+                    embeddings,
+                    context,
+                    self.birdnet.exact_matched,
+                    CLEAN_HYBRID_BN,
+                )
+            elif self.audio_variant == "guarded_birdnet":
+                probabilities, noise, novelty, outcomes = guarded_scores(
+                    self.transfer,
+                    prior,
+                    embeddings,
+                    context,
+                    self.birdnet.exact_matched,
+                    self._production_bank,
+                    POLICY,
+                )
+            elif self.use_expanded or self.use_review:
                 matched = self.birdnet.exact_matched
                 original, outside = legacy_inputs(prior, context[:, :2], matched)
                 probabilities, noise, novelty, outcomes = score_windows(
@@ -351,8 +433,15 @@ class WildlifeModels:
                         self.transfer["calibration"],
                         wildlife_evidence(prior, context),
                     )
-                else:
+                elif self.audio_variant == "margin_review":
                     outcomes = review_decisions(probabilities, prior, context, outcomes)
+                elif self.audio_variant == "reference_review":
+                    from .audio_rank import reference_votes
+
+                    votes = reference_votes(embeddings, *self._review_bank)
+                    outcomes = reference_decisions(
+                        probabilities, prior, context, votes, outcomes, notes=review_notes
+                    )
             else:
                 probabilities, noise, novelty, outcomes = score_windows(
                     self.transfer, prior, embeddings, context, self.birdnet.matched, calls
@@ -386,9 +475,24 @@ class WildlifeModels:
             if value < 0.025:
                 outcomes[index] = "noise"
 
+        visible = None
+        if self._ranker is not None:
+            from .audio_rank import neighborhood, rank_scores, reference_votes, rerank_known
+
+            visible = probabilities.max(axis=1) >= 0.15
+            head, references, labels = self._ranker
+            support = neighborhood(reference_votes(embeddings, references, labels))
+            proposed = rank_scores(prior, head.predict_proba(embeddings), support)
+            probabilities = rerank_known(probabilities, proposed, outcomes)
+
         def segment_threshold(index, outcome):
             if outcome == "unknown":
+                if self.audio_variant == "guarded_birdnet":
+                    return np.nextafter(0, 1)
                 return 0.0
+            if visible is not None and visible[index] and outcome == "known":
+                # Preserve a displayed lead even when the experimental score is lower.
+                return min(0.15, float(probabilities[index].max()))
             if self.use_expanded:
                 # As in evaluation, keep the leading candidate below the multilabel cutoff.
                 return min(self.expanded_threshold, probabilities[index].max())
@@ -432,7 +536,11 @@ class WildlifeModels:
                 if unfamiliar > known
                 else "ambiguous"
             )
-        maxima = probabilities[useful].max(axis=0)
+        # A stronger, rejected segment must not name an accepted recording.
+        rankable = useful
+        if self.audio_variant in ("reference_review", "clean_hybrid") and outcome == "known":
+            rankable = [i for i in useful if outcomes[i] == "known"]
+        maxima = probabilities[rankable].max(axis=0)
         minimum = min(0.025, maxima.max()) if self.use_expanded else 0.025
         candidates = (
             []
@@ -440,11 +548,35 @@ class WildlifeModels:
             else candidates_from(maxima, self.audio_classes, "audio", minimum=minimum)
         )
         notes = ["Four-second windows, multilabel acoustic predictions."]
-        if self.birdnet is not None:
+        if self.birdnet is not None and self.audio_variant == "clean_hybrid":
+            notes.append(
+                "Clean hybrid BirdNET 3.0 ranks directly with mapped pretrained probabilities "
+                "and gates open-set calls using a clean-calibrated monotonic outside-animal margin "
+                "with clear-call rescue. Species ranking scores are uncalibrated."
+            )
+        elif self.birdnet is not None and self.audio_variant == "guarded_birdnet":
+            notes.append(
+                "Guarded BirdNET 3.0 combines mapped species evidence with training references. "
+                "The original unfamiliar and background decisions are preserved. "
+                "Species ranking scores are uncalibrated."
+            )
+        elif self.birdnet is not None:
             notes.append("BirdNET 3.0 embeddings and locally calibrated wildlife classifier.")
         if self.audio_variant == "margin_review":
             notes.append(
                 "Experimental audio review uses the species margin and mapped BirdNET scores."
+            )
+        if self.audio_variant == "reference_review":
+            notes.append(
+                "Experimental review checks accepted calls against training recordings. "
+                "A clear BirdNET lead can resolve ambiguous calls. Scores are uncalibrated."
+            )
+            if outcome != "noise":
+                notes.extend(review_notes)
+        if self._ranker is not None:
+            notes.append(
+                "Experimental ranking of accepted calls using nearby reference matches. "
+                "Scores are uncalibrated. BirdNET still decides whether to abstain."
             )
         if self.audio_variant == "noise_review":
             notes.append(
@@ -560,6 +692,106 @@ class WildlifeModels:
         return regions
 
     def analyze_image(self, image):
+        self._ensure_vision_models()
+        if self._vision_backbone == "bioclip2":
+            from .vision_bioclip import crop_animal, embed_bioclip2, score_bioclip2_bundle
+
+            with self.lock:
+                det = (
+                    self._megadetector.detect(image)
+                    if self._megadetector is not None
+                    else {
+                        "max_animal_conf": 0.5,
+                        "top_animal_box": None,
+                        "boxes": [],
+                    }
+                )
+                cal = self._vision_calibration
+                cropped = crop_animal(
+                    image,
+                    det,
+                    conf_thresh=float(cal.get("crop_conf_threshold", 0.20)),
+                    pad=float(cal.get("crop_pad", 0.12)),
+                )
+                embs = embed_bioclip2(self._vision_encoder, [image, cropped], self.device)
+            probabilities, noise, novelty, outcomes = score_bioclip2_bundle(
+                self._vision_bundle,
+                embs[0:1],
+                embs[1:2],
+                np.array([det["max_animal_conf"]], dtype=np.float32),
+            )
+            quality = image_quality(image)
+            outcome = outcomes[0]
+            if quality < 0.08 and outcome == "known":
+                outcome = "ambiguous"
+            candidates = (
+                []
+                if outcome == "noise"
+                else candidates_from(probabilities[0], self.vision_classes, "image")
+            )
+            regions = []
+            animal_boxes = [
+                b for b in det.get("boxes", []) if b["category"] == "animal" and b["conf"] >= 0.35
+            ][:6]
+            if animal_boxes:
+                region_crops = [
+                    crop_animal(
+                        image,
+                        {"max_animal_conf": b["conf"], "top_animal_box": b["box"]},
+                        conf_thresh=0.0,
+                        pad=float(cal.get("crop_pad", 0.12)),
+                    )
+                    for b in animal_boxes
+                ]
+                with self.lock:
+                    reg_embs = embed_bioclip2(self._vision_encoder, region_crops, self.device)
+                reg_probs, _, _, reg_outs = score_bioclip2_bundle(
+                    self._vision_bundle,
+                    np.repeat(embs[0:1], len(region_crops), axis=0),
+                    reg_embs,
+                    np.array([b["conf"] for b in animal_boxes], dtype=np.float32),
+                )
+                for i, b in enumerate(animal_boxes):
+                    regions.append(
+                        ImageRegion(
+                            box=b["box"],
+                            category="animal",
+                            confidence=float(b["conf"]),
+                            candidates=candidates_from(
+                                reg_probs[i], self.vision_classes, "image", limit=3
+                            )
+                            if reg_outs[i] == "known"
+                            else [],
+                        )
+                    )
+            if len(regions) > 1 and outcome != "noise":
+                by_species = {candidate.species: candidate for candidate in candidates}
+                for region in regions:
+                    for candidate in region.candidates:
+                        if (
+                            candidate.species not in by_species
+                            or candidate.confidence > by_species[candidate.species].confidence
+                        ):
+                            by_species[candidate.species] = candidate
+                candidates = sorted(
+                    by_species.values(), key=lambda candidate: -candidate.confidence
+                )[:5]
+            return ModalityEvidence(
+                modality="image",
+                classification=outcome,
+                candidates=candidates,
+                confidence=float(probabilities.max()),
+                novelty_score=float(novelty[0]),
+                noise_score=float(noise[0]),
+                quality=quality,
+                regions=regions,
+                notes=[
+                    self.vision_name + " and local species classifier.",
+                    "Image quality may affect identification.",
+                ]
+                if quality < 0.5
+                else [self.vision_name + " and local species classifier."],
+            )
         with self.lock:
             embedding = embed_images(self.vision_encoder, [image], self.device)
         all_probs = self.vision_classifier.predict_proba(embedding)
@@ -625,5 +857,5 @@ def get_models(device=None):
     target = _resolve_device(device)
     with _initialization_lock:
         if _instance is None or _instance.device != target:
-            _instance = WildlifeModels(device=target.type)
+            _instance = WildlifeModels(audio_variant=PRODUCTION_AUDIO, device=target.type)
         return _instance

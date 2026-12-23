@@ -1,20 +1,21 @@
 """Extract pretrained visual representations and fit a wildlife classifier."""
 
-import json
 import argparse
-from sklearn.metrics import f1_score
+import json
+
+import joblib
 import numpy as np
 import torch
 from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import f1_score
 from sklearn.pipeline import make_pipeline
-import joblib
+from sklearn.preprocessing import StandardScaler
 
-from .config import MODELS, ROOT, PROCESSED, SEED
-from .features import open_image, augment_image
+from .config import MODELS, PROCESSED, ROOT, SEED
+from .features import augment_image, open_image
+from .open_set import assess, calibrate, class_prototypes, classification_metrics
 from .prepare import load_manifest
 from .vision_model import create_encoder, embed_images
-from .open_set import assess, calibrate, class_prototypes, classification_metrics
 
 
 def main():

@@ -27,16 +27,34 @@ def modality_reliability():
     return values
 
 
+AUDIO_DECISIVE_QUALITY = 0.025
+IMAGE_DECISIVE_QUALITY = 0.2
+
+
 def decisive(item, minimum, margin):
     if item.classification != "known" or not item.candidates:
         return False
     top = item.candidates[0].confidence
     second = item.candidates[1].confidence if len(item.candidates) > 1 else 0
-    return top >= minimum and top - second >= margin and item.quality >= 0.2
+    min_quality = AUDIO_DECISIVE_QUALITY if item.modality == "audio" else IMAGE_DECISIVE_QUALITY
+    return top >= minimum and top - second >= margin and item.quality >= min_quality
 
 
 # Frozen by the validation-only search in evaluate.select_gate.
 GATE = (0.35, 0.1, 0.55, 0.3)
+
+
+def priority_terms(outcome, novelty, quality, conflict, unknown):
+    """Return the actual additive terms used to rank scientific review."""
+    if outcome == "noise":
+        return {"noise_floor": 0.05}
+    return {
+        "base": 0.1,
+        "novelty": 0.55 * novelty,
+        "quality": 0.15 * quality,
+        "conflict": 0.12 if conflict else 0.0,
+        "unfamiliar_sensor": 0.08 if unknown else 0.0,
+    }
 
 
 def fuse(
@@ -47,6 +65,7 @@ def fuse(
     *,
     policy="gated",
     gate=GATE,
+    trace=None,
 ) -> Prediction:
     if not evidence:
         raise ValueError("At least one observation is required")
@@ -115,12 +134,17 @@ def fuse(
     elif known:
         outcome = "known"
     elif unknown and all(
-        item.classification == "unknown" or item.quality < 0.2 for item in biological
+        item.classification == "unknown"
+        or item.quality
+        < (AUDIO_DECISIVE_QUALITY if item.modality == "audio" else IMAGE_DECISIVE_QUALITY)
+        for item in biological
     ):
         outcome = "unknown"
     else:
         outcome = "ambiguous"
     vision_led = False
+    image_ranked = False
+    weak_known = False
     if policy == "gated" and len(biological) == 2:
         by_type = {e.modality: e for e in biological}
         audio, image = by_type.get("audio"), by_type.get("image")
@@ -141,6 +165,7 @@ def fuse(
             if image.classification != "known" and not trusted_audio and outcome == "known":
                 outcome = "ambiguous"
                 resolved = False
+                weak_known = True
             # Rank even abstained hypotheses by validation reliability. Never convert
             # an unfamiliar image into a known result merely by reranking.
             prefer_vision = trusted_image or (
@@ -148,6 +173,7 @@ def fuse(
                 and (outcome != "known" or image.classification == "known")
             )
             if prefer_vision and (disagree or not audio.candidates):
+                image_ranked = True
                 # Preserve image ranking without mutating the evidence used for review.
                 ranked = [c.model_copy(deep=True) for c in image.candidates]
                 image_names = {c.species for c in ranked}
@@ -162,6 +188,15 @@ def fuse(
         confidence = image.confidence
     if outcome in ("unknown", "ambiguous"):
         confidence = min(confidence, 0.6 if outcome == "unknown" else 0.45)
+    if trace is not None:
+        trace.update(
+            vision_led=vision_led,
+            image_ranked=image_ranked,
+            weak_known=weak_known,
+            resolved=resolved,
+            weights=weights,
+            before_geography=[(c.species, c.confidence) for c in candidates],
+        )
     ecological = context_for(
         [candidate.species for candidate in candidates], latitude, longitude, timestamp
     )
@@ -178,18 +213,14 @@ def fuse(
                 )
         candidates.sort(key=lambda item: -item.confidence)
     quality = max(item.quality for item in evidence)
-    priority = (
-        0.05
-        if outcome == "noise"
-        else min(
-            1,
-            0.1
-            + 0.55 * novelty
-            + 0.15 * quality
-            + (0.12 if conflict else 0)
-            + (0.08 if unknown else 0),
-        )
-    )
+    terms = priority_terms(outcome, novelty, quality, conflict, unknown)
+    # Preserve the original left-to-right additions for reproducible JSON scores.
+    priority = 0.0
+    for value in terms.values():
+        priority += value
+    priority = min(1.0, priority)
+    if trace is not None:
+        trace["priority_terms"] = terms
     names = ", ".join(candidate.species for candidate in candidates[:2])
     if outcome == "noise":
         explanation = "The available observations show strong background or environmental interference evidence. Review is low priority."

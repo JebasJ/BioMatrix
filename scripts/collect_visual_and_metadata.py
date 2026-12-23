@@ -3,16 +3,16 @@ import argparse
 import csv
 import json
 import math
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import random
 import time
 import zipfile
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from pathlib import Path
 
 import requests
 from PIL import Image
-from io import BytesIO
 
 DATA = Path(__file__).resolve().parents[1] / 'data'
 
@@ -48,9 +48,11 @@ def write_rows(path, rows, fields):
 
 def camera_traps():
     root = DATA / 'WCS'
-    with zipfile.ZipFile(root / 'wcs_camera_traps.json.zip') as archive:
-        with archive.open('wcs_camera_traps.json') as file:
-            metadata = json.load(file)
+    with (
+        zipfile.ZipFile(root / 'wcs_camera_traps.json.zip') as archive,
+        archive.open('wcs_camera_traps.json') as file,
+    ):
+        metadata = json.load(file)
     candidates = {image['id']: image for image in metadata['images']
                   if image.get('country_code') in {'idn', 'lao'} and not image.get('corrupt')
                   and image.get('file_name', '').startswith(('animals/', 'empty/'))}
@@ -67,7 +69,8 @@ def camera_traps():
                 grouped[label].append(image)
     preferred = ['empty', 'panthera tigris', 'panthera pardus', 'elephas maximus', 'rusa unicolor',
                  'sus scrofa', 'muntiacus muntjak', 'gallus gallus', 'ursus thibetanus']
-    ranked = sorted(grouped, key=lambda item: len({image['seq_id'] for image in grouped[item]}), reverse=True)
+    counts = {label: len({image['seq_id'] for image in group}) for label, group in grouped.items()}
+    ranked = sorted(grouped, key=counts.__getitem__, reverse=True)
     chosen = list(dict.fromkeys([name for name in preferred if grouped[name]] + ranked))[:20]
     print('Camera classes:', chosen, flush=True)
     rng = random.Random(2026)

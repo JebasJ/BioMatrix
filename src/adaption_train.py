@@ -2,10 +2,12 @@
 
 import argparse
 import json
-import time
 import tarfile
+import time
+
 from adaption import APIConnectionError, APIStatusError
-from .adaption_pipeline import client, state, save_state, SOURCE_FILE
+
+from .adaption_pipeline import SOURCE_FILE, client, save_state, state
 from .config import MODELS
 
 SMALL_MODEL = "Qwen/Qwen3.5-2B"

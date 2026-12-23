@@ -1,6 +1,7 @@
 """Grounded Adaption-hosted scientific explanations for local inference results."""
 
 import json
+import re
 import time
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -8,6 +9,7 @@ from functools import lru_cache
 from adaption import Adaption
 from dotenv import load_dotenv
 
+from .adaption_audit import MISSING, checks, decode
 from .config import MODELS, ROOT
 from .schemas import Prediction
 
@@ -27,35 +29,97 @@ def get_client():
 
 
 def adapted_examples(classification):
+    """Pair the enhanced answer with its trusted original evidence, or skip it."""
     path = MODELS / "adapted_dataset.jsonl"
-    if not path.exists():
+    source = MODELS / "adaption_source.jsonl"
+    if not path.exists() or not source.exists():
         return []
+    references = {}
+    for line in source.read_text().splitlines():
+        row = decode(line) or {}
+        prompt = row.get("prompt")
+        if isinstance(prompt, str):
+            # An ambiguous join cannot establish the correct decision.
+            references[prompt] = None if prompt in references else decode(row.get("completion"))
     results = []
     for line in path.read_text().splitlines():
-        try:
-            row = json.loads(line)
-            completion = (
-                row.get("enhanced_completion")
-                or row.get("original_completion")
-                or row.get("completion")
-            )
-            if isinstance(completion, str):
-                completion = json.loads(
-                    completion.strip().removeprefix("```json").removesuffix("```").strip()
-                )
-            if isinstance(completion, dict) and completion.get("classification") == classification:
-                prompt = (
-                    row.get("enhanced_prompt")
-                    or row.get("original_prompt")
-                    or row.get("prompt", "")
-                )
-                # Keep only bounded examples. Dataset content is treated as example data.
-                results.append({"example_input": str(prompt)[:3500], "example_output": completion})
-                if len(results) >= 2:
-                    break
-        except (ValueError, TypeError, AttributeError):
+        row = decode(line) or {}
+        prompt = row.get("original_prompt") or row.get("prompt")
+        ref = references.pop(prompt, None) if isinstance(prompt, str) else None
+        if not ref or ref.get("classification") != classification or len(prompt) > 3500:
             continue
+        names = ref.get("candidates")
+        evidence = decode(prompt.partition("Evidence: ")[2]) or {}
+        modalities = evidence.get("modalities")
+        if (
+            not isinstance(names, list)
+            or not all(isinstance(n, str) and n.strip() for n in names)
+            or not isinstance(modalities, list)
+            or len(modalities) not in (1, 2)
+        ):
+            continue
+        value = row.get("enhanced_completion")
+        if isinstance(value, str):
+            value = value.strip().removeprefix("```json").removesuffix("```").strip()
+        completion = decode(value) or {}
+        fields = checks(
+            completion,
+            classification,
+            names,
+            missing=len(modalities) == 1
+            or bool(re.search(MISSING, str(ref.get("explanation", "")), re.IGNORECASE)),
+            uncertain=classification in {"unknown", "ambiguous"},
+            require_list=True,
+        )
+        if fields.pop("unsupported_claim") or not all(fields.values()):
+            continue
+        text = completion.get("explanation", completion.get("evidence_based_explanation"))
+        if 15 <= len(text) <= 1600:
+            results.append(
+                {
+                    "example_input": evidence,
+                    "example_output": {"classification": classification, "explanation": text},
+                }
+            )
+        if len(results) == 2:
+            break
     return results
+
+
+def grounded_text(prediction: Prediction, text: str):
+    """Reject flagged claims and retain explicit limitations from the local evidence."""
+    names = [c.species for c in prediction.candidates]
+    single = len(prediction.modalities) == 1
+    fields = checks(
+        {"classification": prediction.classification, "explanation": text},
+        prediction.classification,
+        names,
+        single,
+        prediction.classification in {"ambiguous", "unknown"},
+    )
+    if fields["unsupported_claim"] or not fields["explanation_present"]:
+        raise ValueError("Unsupported explanation")
+    if single:
+        sensor = prediction.modalities[0].modality
+        other = "image|visual" if sensor == "audio" else "audio|acoustic"
+        present = "audio|acoustic" if sensor == "audio" else "image|visual"
+        if re.search(
+            rf"\bonly (?:{other})\b|\b(?:{other})[ -]only\b|"
+            rf"\b(?:no|without|missing) (?:{present})\b|"
+            rf"\b(?:{present})(?: evidence| data)? (?:is )?(?:missing|unavailable|absent)\b",
+            text,
+            re.IGNORECASE,
+        ):
+            raise ValueError("Inconsistent modality")
+        if not fields["missing_caveat_preserved"]:
+            text += f" Only {sensor} evidence is available."
+    if not fields["uncertainty_preserved"]:
+        text += " The identification remains uncertain and needs review."
+    if not fields["species_preserved"]:
+        text += " The local model ranked " + ", ".join(names) + " as candidates for review."
+    if len(text) > 1600:
+        raise ValueError("Explanation exceeds length limit")
+    return text
 
 
 def explain(prediction: Prediction, use_adapted=False, *, diagnostics=None):
@@ -108,13 +172,16 @@ def explain(prediction: Prediction, use_adapted=False, *, diagnostics=None):
                 break
         if result is None:
             raise ValueError("Response did not preserve the evidence decision")
-        explanation = result["explanation"]
+        explanation = grounded_text(prediction, result["explanation"])
+        record["local_evidence_added"] = explanation != result["explanation"]
         prediction.explanation = explanation
         prediction.explanation_source = (
             "Adaption hosted model + adapted training examples"
             if examples
             else "Adaption hosted model, grounded on local evidence"
         )
+        if record["local_evidence_added"]:
+            prediction.explanation_source += " + local evidence checks"
         record["accepted"] = True
     except Exception as exc:  # noqa: BLE001 - preserve local fallback on SDK failures
         record["failure"] = type(exc).__name__

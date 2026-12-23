@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from time import perf_counter
 
 from .adaption_audit import checks
-from .adaption_explain import explain
+from .adaption_explain import explain, grounded_text
 from .config import MODELS
 from .evaluate import test_evidence
 from .fusion import fuse
@@ -137,9 +137,56 @@ def evaluate(adapted=False, local=False):
     print(report["score"], flush=True)
 
 
+def replay():
+    """Recheck archived accepted texts without calling the hosted service."""
+    archived = json.loads((MODELS / "adaption_evaluation.json").read_text())
+    cases = {row["id"]: prediction for row, prediction in sample_cases()}
+    results = {}
+    for arm in ("hosted_baseline", "adapted_examples"):
+        before, after = [], []
+        for example in archived[arm]["examples"]:
+            prediction = cases[example["sample_id"]]
+            if (
+                prediction.classification != example["classification"]
+                or prediction.modalities[0].modality != example["modality"]
+            ):
+                raise ValueError("Evidence changed since hosted evaluation")
+            if not example["accepted"]:
+                continue
+            score_delivery(example, prediction)
+            before.append(example.copy())
+            try:
+                example["explanation"] = grounded_text(prediction, example["explanation"])
+            except ValueError:
+                continue
+            score_delivery(example, prediction)
+            after.append(example)
+        results[arm] = {
+            "cases": len(archived[arm]["examples"]),
+            "original_accepted": len(before),
+            "retained": len(after),
+            "before": delivery_counts(before),
+            "after": delivery_counts(after),
+        }
+    report = {
+        "scope": "Offline lexical checks on previously accepted texts with local evidence added. No new hosted generations.",
+        "results": results,
+    }
+    (MODELS / "adaption_replay.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(results, indent=2))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--adapted", action="store_true")
-    parser.add_argument("--local", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--replay", action="store_true", help="Recheck accepted hosted text offline")
+    modes.add_argument("--adapted", action="store_true")
+    modes.add_argument("--local", action="store_true")
     args = parser.parse_args()
-    evaluate(args.adapted, args.local)
+    if args.replay:
+        from .batch import offline
+
+        with offline():
+            replay()
+    else:
+        evaluate(args.adapted, args.local)

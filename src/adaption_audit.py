@@ -73,12 +73,50 @@ def checkpoint(path):
     header.pop("__metadata__", None)
     if max(t["data_offsets"][1] for t in header.values()) != len(data) - 8 - size:
         raise ValueError("Truncated adapter")
+    eval_path = MODELS / "adaption_lora_evaluation.json"
+    if eval_path.exists():
+        ev = json.loads(eval_path.read_text())
+        all_sum = ev["summary"]["all"]
+        base_vs_lora = {
+            "report": "models/adaption_lora_evaluation.json",
+            "base_model_id": ev["model_and_adapter"]["resolved_base_model_id"],
+            "base_model_revision": ev["model_and_adapter"]["resolved_base_revision"],
+            "heldout_cases": all_sum["base"]["count"],
+            "strict_json_valid": {
+                "base": all_sum["base"]["rates"]["strict_json_valid"],
+                "lora": all_sum["lora"]["rates"]["strict_json_valid"],
+            },
+            "schema_exact": {
+                "base": all_sum["base"]["rates"]["schema_exact"],
+                "lora": all_sum["lora"]["rates"]["schema_exact"],
+            },
+            "classification_preserved": {
+                "base": all_sum["base"]["rates"]["classification_preserved"],
+                "lora": all_sum["lora"]["rates"]["classification_preserved"],
+            },
+            "grounded_guard_accepted": {
+                "base": all_sum["base"]["rates"]["grounded_guard_accepted"],
+                "lora": all_sum["lora"]["rates"]["grounded_guard_accepted"],
+            },
+            "priority_mae": {
+                "base": all_sum["base"]["priority"]["mae"],
+                "lora": all_sum["lora"]["priority"]["mae"],
+            },
+            "priority_pearson_r": {
+                "base": all_sum["base"]["priority"]["pearson_r"],
+                "lora": all_sum["lora"]["priority"]["pearson_r"],
+            },
+        }
+    else:
+        base_vs_lora = (
+            "Run python -m src.evaluate_adaption_lora with local Qwen/Qwen3.5-2B weights."
+        )
     return {
         "adapter_config.json": cfg,
         "tensor_count": len(header),
         "rank": cfg["r"],
         "alpha": cfg["lora_alpha"],
-        "base_vs_lora": "Deferred pending user approval. Qwen 3.5 2B base weights exceed 1 GB and were not downloaded.",
+        "base_vs_lora": base_vs_lora,
     }
 
 

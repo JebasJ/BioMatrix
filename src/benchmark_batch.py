@@ -11,7 +11,7 @@ from contextlib import ExitStack
 from functools import wraps
 from unittest.mock import patch
 
-from .batch import AUDIO_VARIANTS, offline, process
+from .batch import BATCH_AUDIO_VARIANTS, offline, process
 from .config import MODELS, PROCESSED, SEED
 
 
@@ -114,7 +114,7 @@ def main():
     parser.add_argument("--read-prefix", action="store_true", help="Time the previous audio path")
     parser.add_argument(
         "--audio-variant",
-        choices=AUDIO_VARIANTS,
+        choices=BATCH_AUDIO_VARIANTS,
         help="Benchmark an explicit audio variant in an isolated report directory",
     )
     args = parser.parse_args()

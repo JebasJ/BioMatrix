@@ -6,8 +6,8 @@ import json
 
 import numpy as np
 import torch
-from torch.nn import functional as F
 from sklearn.metrics import f1_score
+from torch.nn import functional as F
 
 from .audio_model import AudioEncoder, augment_spectrogram, contrastive_loss
 from .config import MODELS, PROCESSED, SEED
@@ -205,7 +205,7 @@ def main():
         "training_history": train_history,
         "calibration": calibration,
         "test": metrics,
-        "training_windows": int(len(train)),
+        "training_windows": len(train),
     }
     (MODELS / "audio_metrics.json").write_text(json.dumps(report, indent=2))
     print("Audio held-out test:", json.dumps(metrics, indent=2), flush=True)

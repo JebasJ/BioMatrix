@@ -4,13 +4,14 @@ Requires remotezip. The annotated and unlabelled source archives support byte ra
 """
 import argparse
 import csv
+import threading
+import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import threading
-import time
+from zipfile import BadZipFile
 
-from remotezip import RemoteZip
+from remotezip import RemoteZip, RemoteZipError
 
 ROOT = Path(__file__).resolve().parents[1] / 'data' / 'Western_Ghats'
 BASE = 'https://zenodo.org/records/16881041/files/'
@@ -26,7 +27,7 @@ def choose_recordings(limit):
         species = row['Species eBird Code']
         per_recording[row['Filename']][species] += 1
         totals[species] += 1
-    target = set(species for species, _ in totals.most_common(35))
+    target = {species for species, _ in totals.most_common(35)}
     selected = []
     coverage = Counter()
     for _ in range(min(limit, len(per_recording))):
@@ -55,7 +56,7 @@ def download(filename, archive_name, directory):
             temporary.write_bytes(content)
             temporary.replace(output)
             return filename
-        except Exception as exc:
+        except (RemoteZipError, BadZipFile, KeyError, OSError, ValueError, EOFError) as exc:
             print(f'Retry {attempt + 1}: {filename}: {exc}', flush=True)
             archive = getattr(LOCAL, 'archive', None)
             if archive is not None:

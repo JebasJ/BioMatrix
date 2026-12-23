@@ -158,3 +158,48 @@ On 22 December 2026 the [collector](../scripts/collect_discovery_check.py) retai
 Keep the search cache, 144-record plan and final inventory in `data/expansion/datasets/discovery_check/`. The inventory records credits, source links, licenses and decoded audio hashes. It includes 78 CC BY-NC 4.0, 30 CC BY-NC-SA 4.0, nine CC BY 4.0 and two CC0 1.0 files. Keep media local. Some MP3s emitted decoder warnings. Repeated checks reproduced the retained audio hashes.
 
 The collector excludes previous focal and India Ecoacoustics contributor names, repeated URLs, placeholder credits and duplicate audio. Contributor aliases and overlap with BirdNET pretraining remain possible. The 119 distinct names support a recording-level [evaluation](../evaluation.md#recurring-unfamiliar-calls) only. An occurrence label cannot establish which species vocalized in a selected window. Keep this set outside training and threshold selection.
+
+## Indian frog discovery check
+
+The [collector](../scripts/collect_frog_check.py) searched Indian Anura sound records through the [GBIF occurrence API](https://techdocs.gbif.org/en/openapi/v1/occurrence) on 22 December 2026. Sixteen taxa had at least two eligible contributor names. Four matched BirdNET 3.0 labels directly. [GBIF synonyms](https://techdocs.gbif.org/en/openapi/v1/species) matched a fifth, *Hydrophylax leptoglossa*, to *Hylarana leptoglossa*.
+
+The 42 remaining candidates yielded 28 retained recordings of 11 species from 16 contributor names, including 23 [iNaturalist](https://www.gbif.org/dataset/50c9509d-22c7-4a22-a47d-8c48425ef4a7) and five [Xeno-canto Anura](https://www.gbif.org/dataset/bcf8d1fc-6bf0-4f57-9076-7d9ae2828ec2) files. They total 675.9 seconds and 61,728,000 bytes. Licenses include 14 CC BY-NC, nine CC BY and five CC BY-NC-SA, all version 4.0. Some MP3 files emitted decoder warnings. Repeated checks reproduced the retained waveform hashes.
+
+A separate [India Ecoacoustics Type A](https://zenodo.org/records/18743214) Karnataka recording contains 2,223 validation-passed *Raorchestes luteolus* annotations in 803.7 seconds (CC BY-NC 4.0). Its session was excluded from earlier local cohorts. Treat this as one field observation.
+
+Keep media, credits, URLs, licenses, synonyms, plan and inventory local in `data/expansion/datasets/frog_check/`. Exclude all files from fitting and calibration. Contributor aliases, incomplete synonyms, background calls and pretraining overlap remain possible. See the [discovery check](../evaluation.md#frog-call-search) for the limits of recording labels.
+
+## Field soundscape and weak-label check
+
+On 22 December 2026 the [WABAD collector](../scripts/collect_wabad.py) downloaded the Dong Nai (DONG) site from [WABAD](https://zenodo.org/records/17293588) and verified the published MD5 checksums. It covers 60 one-minute 48 kHz recordings from 25 site-days in Vietnam, with 4,541 time-frequency boxes for 61 species. Four species are in the local vocabulary. Keep this set for diagnostics only. Check the record's license before reuse.
+
+The [Type B collector](../scripts/collect_india_b.py) selected 279 weakly labelled [India Ecoacoustics Type B](https://zenodo.org/records/18927866) recordings (CC BY-NC 4.0) lasting 3 to 45 seconds. It skips earlier sessions, coordinates, failed validation flags and inconsistent metadata. It verifies each member's size and CRC from the remote archive. Partitions keep sites and contributor names separate across states:
+
+| State | Partition | Recordings | Local-species files | Earlier contributor names |
+| --- | --- | ---: | ---: | ---: |
+| Kerala | development | 92 (89 after exclusions) | 92 | 92 |
+| Karnataka | diagnostic | 16 | 16 | 15 |
+| Madhya Pradesh | holdout | 171 | 66 | 0 |
+
+The other 105 Madhya Pradesh files have one non-local bird from a genus with a local species. They test related unfamiliar birds, which BirdNET may still recognize globally. Labels apply to whole files, and only 18 of 279 have a positive validation flag. Three Kerala files decode to the same audio as earlier Tamil Nadu or GBIF focal files. The [audit](../src/field_audio.py) excludes them. Keep the Madhya Pradesh holdout unscored until a configuration is frozen on validation.
+
+Keep media, plans and inventories local in `data/expansion/datasets/wabad/` and `india_b/`. The inventory SHA-256 values were `895ebfc2b8e9e86bc90a0eb110a2a814e594b3e20626f2570fc7fa763fc35bd0` for WABAD and `58c7a967910be4b31e68df7dd77228fc357d0f95706b1f2e83a8784e493c5801` for Type B. See the [field evaluation](../evaluation.md#field-soundscapes-and-weak-labels).
+
+## Multi-site BirdNET-absent field frog benchmark
+
+On 22 December 2026 the [field frog collector](../scripts/collect_field_frogs.py) selected 32 timed single-species Anura soundscapes (1,597,571,320 bytes, CC BY-NC 4.0) from [India Ecoacoustics Type A](https://zenodo.org/records/18743214), verifying MD5 hashes on the source CSVs and remote archive sizes and CRCs. Every selected species was screened with cached GBIF synonyms (`synonyms.json`) for zero matches in BirdNET 3.0's 11,725-species vocabulary and checked against Perch 2.0's 14,796-species vocabulary.
+
+The 32 new recordings come from 32 distinct GPS sites. They include 30 Kerala recordings, one Karnataka recording and one Himachal Pradesh recording. Dates are distinct within each species. Two earlier recordings have validated annotations. The Himachal Pradesh file has a separate GPS site. The Karnataka file has no GPS coordinates and is excluded from the [evaluator's](../src/evaluate_field_frogs.py) `gps_verified` queries and gallery. The full set contains 34 recordings across seven species.
+
+- **Absent from both BirdNET 3.0 and Perch 2.0 (5 species, 26 recordings):** *Raorchestes beddomii* (6), *Raorchestes blandus* (6), *Raorchestes chlorosomma* (6), *Rhacophorus pseudomalabaricus* (6), and *Bufotes latastii* (2).
+- **Absent from BirdNET 3.0 only (2 species, 8 recordings):** *Raorchestes jayarami* (6) and *Raorchestes luteolus* (2).
+
+All 32 new files passed zero-overlap PCM verification against 2,994 prior local audio files. All 32 new recordings have annotations marked `validation=NA`, so the evaluator runs circular-shift spectral timing checks on every recording. The results show that 30/32 new files and 32/34 overall cleared the 95th-percentile cutoff. Keep media, plans, synonyms and inventories local in `data/expansion/datasets/field_frogs/` (do not publish raw coordinates). The inventory SHA-256 was `5cd3c65e30a1c324c4890e00fc345e629fdedba30822eec20ef652dd81ac457f`. Exclude all files from training and threshold selection. See the [multi-site frog evaluation](../evaluation.md#multi-site-field-frogs-outside-birdnet).
+
+## AnimalCLAP development sample
+
+The [metadata](https://huggingface.co/datasets/risashinoda/animalclap-dataset/blob/main/all_metadata.csv) screen used training rows with media URLs for the local vocabulary, including the Yellow-browed Bulbul alias. It excluded prior records by source ID or normalized URL. Preserve the local 1,854-row index at `data/expansion/experiments/animalclap_metadata/candidates.csv`. Its SHA-256 is checked by [the collector](../scripts/collect_animalclap.py). This private index and prior GBIF search caches are prerequisites for exact replay.
+
+Run `.venv/bin/python -m scripts.collect_animalclap` with network access and the previous focal inventories and India metadata in place. The collector matches species and recording IDs to GBIF, checks licenses, excludes earlier contributor names and caps each species at eight recordings. Of 66 planned files, 61 were usable across 14 species and 61 contributor names. No decoded waveform matched 3,026 previous hashes. String matching cannot resolve all contributor aliases.
+
+Keep the media, attribution, `plan.json` and `inventory.json` private under `data/expansion/datasets/animalclap/`. Most files have noncommercial restrictions. These are weak training labels. The [validation comparison](../evaluation.md#animalclap-validation) excludes this sample from the evaluation pool.

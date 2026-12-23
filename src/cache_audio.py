@@ -7,7 +7,7 @@ import numpy as np
 from threadpoolctl import threadpool_limits
 
 from .config import PROCESSED, ROOT, SEED
-from .features import decode_audio, audio_window, spectrogram
+from .features import audio_window, decode_audio, spectrogram
 from .prepare import load_manifest
 
 

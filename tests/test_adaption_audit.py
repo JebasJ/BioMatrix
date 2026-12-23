@@ -61,3 +61,58 @@ def test_modality_caveat_distinct_from_location():
 
     assert retained("Visual modalities are missing.")
     assert not retained("Missing geographic context.")
+
+
+def test_guard_preserves_caveats_and_candidates():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from src.adaption_explain import grounded_text
+
+    prediction = SimpleNamespace(
+        classification="unknown",
+        modalities=[SimpleNamespace(modality="image")],
+        candidates=[SimpleNamespace(species="Genus species")],
+    )
+    result = grounded_text(prediction, "Several low scores.")
+    assert "Only image" in result and "uncertain" in result and "Genus species" in result
+    assert grounded_text(prediction, result) == result
+    for text in (
+        "Confirmed new species",
+        "Only audio was available.",
+        "Image evidence is missing.",
+        "The Genus other call.",
+        "",
+    ):
+        with pytest.raises(ValueError):
+            grounded_text(prediction, text)
+
+
+def test_adapted_examples_join_source_and_require_caveats(monkeypatch, tmp_path):
+    from src import adaption_explain
+
+    monkeypatch.setattr(adaption_explain, "MODELS", tmp_path)
+    prompt = 'Evidence: {"modalities":[{"modality":"audio"}]}'
+    ref = {
+        "classification": "unknown",
+        "candidates": ["Genus species"],
+        "explanation": "Uncertain. Only audio evidence.",
+    }
+    path = tmp_path / "adapted_dataset.jsonl"
+    (tmp_path / "adaption_source.jsonl").write_text(
+        json.dumps({"prompt": prompt, "completion": ref})
+    )
+    for patch in (
+        {"classification": "known"},
+        {"candidates": []},
+        {"explanation": "This candidate is uncertain."},
+    ):
+        path.write_text(json.dumps({"prompt": prompt, "enhanced_completion": {**ref, **patch}}))
+        assert not adaption_explain.adapted_examples("unknown")
+    path.write_text(
+        json.dumps({"prompt": prompt, "enhanced_completion": ref, "enhanced_prompt": "ignored"})
+    )
+    examples = adaption_explain.adapted_examples("unknown")
+    assert len(examples) == 1 and "ignored" not in json.dumps(examples)
+    assert not adaption_explain.adapted_examples("known")

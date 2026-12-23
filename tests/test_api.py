@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+
 from src.config import MODELS, PROCESSED
 
 pytestmark = pytest.mark.skipif(
@@ -17,9 +18,7 @@ def test_catalog_and_empty_request():
     assert client.get("/api/summary").status_code == 200
     assert client.get("/api/discovery").status_code == 200
     assert client.get("/api/ecology").json()["occurrences"] == 3000
-    assert (
-        client.post("/api/analyze", data={"use_adaption": "false"}).status_code == 400
-    )
+    assert client.post("/api/analyze", data={"use_adaption": "false"}).status_code == 400
     assert client.get("/api/sample/nonexistent").status_code == 404
 
 
@@ -28,8 +27,9 @@ def test_catalog_and_empty_request():
     reason="Train models first",
 )
 def test_real_audio_image_and_combined():
-    from src.api import app
     from urllib.parse import quote
+
+    from src.api import app
 
     client = TestClient(app)
     a = client.get(
@@ -49,7 +49,10 @@ def test_real_audio_image_and_combined():
         {"image_sample": i["id"]},
         {"audio_sample": a["id"], "image_sample": i["id"]},
     ):
-        r = client.post("/api/analyze", data={**data, "use_adaption": "false"})
+        r = client.post(
+            "/api/analyze",
+            data={**data, "use_adaption": "false", "sensitivity": str(len(data) == 2)},
+        )
         assert r.status_code == 200, r.text
         payload = r.json()
         assert payload["prediction"]["classification"] in {
@@ -59,6 +62,19 @@ def test_real_audio_image_and_combined():
             "ambiguous",
         }
         assert len(payload["prediction"]["modalities"]) == len(data)
+        report = payload["investigation"]
+        assert len(report["sensors"]) == len(data)
+        assert report["next_check"] and report["reason"]
+        assert len(report["single_sensor_replays"]) == (2 if len(data) == 2 else 0)
+        assert sum(report["priority_terms"].values()) == pytest.approx(
+            payload["prediction"]["investigation_priority"]
+        )
+        if len(data) == 2:
+            assert any("simulated" in note for note in report["limitations"])
+            assert len(report["sensors"][0]["sensitivity"]["drops"]) == 8
+            assert len(report["sensors"][1]["sensitivity"]["drops"]) == 16
+        else:
+            assert "sensitivity" not in report["sensors"][0]
         if "audio_sample" in data:
             assert payload["visualization"]["spectrogram"]
     invalid = client.post(

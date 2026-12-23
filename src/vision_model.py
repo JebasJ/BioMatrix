@@ -45,6 +45,10 @@ def embed_images(encoder, images, device):
 
 
 def load_encoder(device, backbone="resnet18"):
+    if backbone == "bioclip2":
+        from .vision_bioclip import load_bioclip2_visual
+
+        return load_bioclip2_visual(device)
     prefix = "dino" if backbone == "dinov2" else "vision"
     encoder = create_encoder(backbone=backbone)
     encoder.load_state_dict(

@@ -1,6 +1,7 @@
 """Validated observation and inference contracts shared by the pipeline and API."""
 
 from typing import Literal
+
 from pydantic import BaseModel, Field
 
 Modality = Literal["audio", "image"]

@@ -15,11 +15,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .adaption_explain import explain as adaption_explain
-from .config import DASHBOARD, MODELS, PROCESSED, ROOT, WINDOW_SECONDS
+from .config import DASHBOARD, MODELS, PROCESSED, PRODUCTION_AUDIO, ROOT, WINDOW_SECONDS
 from .ecology import overview
 from .features import decode_audio, open_image, spectrogram
-from .fusion import fuse
 from .inference import get_models
+from .investigation import investigate
 from .prepare import load_manifest
 
 app = FastAPI(title="Beyond the Canopy", version="0.1.0")
@@ -28,6 +28,14 @@ app.mount("/static", StaticFiles(directory=DASHBOARD), name="static")
 
 def read_json(path, default=None):
     return json.loads(path.read_text()) if path.exists() else default
+
+
+def discovery_path(shared=False):
+    name = "shared_neighbors.json" if shared else "discovery.json"
+    active = MODELS / "audio_production" / name
+    if active.is_file():
+        return active
+    return MODELS / "discovery_experiment" / name if shared else MODELS / name
 
 
 @lru_cache(maxsize=1)
@@ -56,21 +64,22 @@ def sample_audio(item):
     return clip
 
 
-def preview_signal(samples):
+def preview_signal(samples, window_start=0):
     from scipy.signal import resample_poly
 
     mono = resample_poly(samples, 1, 2).astype(np.float32)
     wave = []
     for chunk in np.array_split(mono, min(350, len(mono))):
         wave.append([round(float(chunk.min()), 4), round(float(chunk.max()), 4)])
-    # Display the first analysis window as a compact actual log-mel matrix.
-    spec = spectrogram(mono)
+    # Keep the full waveform and center the spectrogram on the reviewed interval.
+    spec = spectrogram(mono[round(window_start * 16000) :])
     columns = np.linspace(0, spec.shape[1] - 1, min(150, spec.shape[1]), dtype=int)
     return {
         "waveform": wave,
         "spectrogram": np.round(spec[:, columns], 3).tolist(),
         "duration_seconds": len(samples) / 32000,
-        "spectrogram_duration_seconds": min(len(samples) / 32000, WINDOW_SECONDS),
+        "spectrogram_start_seconds": window_start,
+        "spectrogram_duration_seconds": min(len(samples) / 32000 - window_start, WINDOW_SECONDS),
         "sample_rate": 32000,
     }
 
@@ -86,6 +95,8 @@ def health():
         "status": "ok",
         "audio_ready": (MODELS / "audio.pt").exists(),
         "birdnet_ready": (MODELS / "birdnet_transfer.joblib").exists(),
+        "audio_policy": PRODUCTION_AUDIO,
+        "audio_reference_bank_ready": (MODELS / "audio_rank/references.npz").is_file(),
         "vision_ready": (MODELS / "vision.joblib").exists(),
         "adaption": read_json(MODELS / "adaption_run.json", {}),
     }
@@ -109,21 +120,25 @@ def summary():
     )
     vision_choice = read_json(MODELS / "vision_selection.json", {"prefix": "vision"})["prefix"]
     vision = read_json(MODELS / f"{vision_choice}_metrics.json", {})
-    discovery = read_json(MODELS / "discovery.json", {})
+    discovery = read_json(discovery_path(), {})
     return {
         "ghost_population_ready": all(
             (MODELS / "ghost_population" / f).is_file() for f in ("summary.json", "field_plan.json")
         ),
         "audit": audit,
         "audio": audio,
+        "audio_policy": PRODUCTION_AUDIO,
+        "audio_production": read_json(MODELS / "audio_production/metrics.json", {}),
         "audio_baseline": read_json(MODELS / "audio_metrics.json", {}),
         "vision": vision,
         "vision_baseline": read_json(MODELS / "vision_metrics.json", {}),
         "cluster_count": len(discovery.get("clusters", [])),
+        "shared_neighbors_ready": discovery_path(shared=True).is_file(),
         "investigation_count": len(discovery.get("queue", [])),
         "adaption": read_json(MODELS / "adaption_run.json", {}),
         "adaption_evaluation": read_json(MODELS / "adaption_evaluation.json", {}),
         "application_evaluation": read_json(MODELS / "application_evaluation.json", {}),
+        "audio_production_application": read_json(MODELS / "audio_production/application.json", {}),
         "data_inventory": {
             "annotated_soundscapes": 60
             + len(
@@ -183,9 +198,14 @@ def media(identifier: str):
 
 
 @app.get("/api/discovery")
-def discovery():
+def discovery(shared_neighbors: bool = False):
+    if shared_neighbors:
+        report = read_json(discovery_path(shared=True))
+        if report is None:
+            raise HTTPException(404, "Run src.discovery --production --shared-neighbors first")
+        return report
     return read_json(
-        MODELS / "discovery.json",
+        discovery_path(),
         {"points": [], "clusters": [], "queue": [], "metrics": []},
     )
 
@@ -220,6 +240,7 @@ async def analyze(
     longitude: Annotated[float | None, Form()] = None,
     timestamp: Annotated[str | None, Form()] = None,
     use_adaption: Annotated[bool, Form()] = True,
+    sensitivity: Annotated[bool, Form()] = False,
 ):
     if not any((audio, image, audio_sample, image_sample)):
         raise HTTPException(400, "Choose an audio recording or image")
@@ -233,6 +254,7 @@ async def analyze(
         models = await run_in_threadpool(get_models)
         evidence = []
         visualization = None
+        signal = picture = None
         selected = []
         with TemporaryDirectory(prefix="canopy-observation-") as tmp:
             temp = Path(tmp)
@@ -249,7 +271,6 @@ async def analyze(
                         sample_rate_target=32000,
                     )
                 evidence.append(await run_in_threadpool(models.analyze_audio, signal, 32000))
-                visualization = await run_in_threadpool(preview_signal, signal)
             if image or image_sample:
                 if image_sample:
                     item = get_sample(image_sample, "image")
@@ -265,15 +286,23 @@ async def analyze(
             if latitude is None and longitude is None:
                 latitude, longitude = item.latitude, item.longitude
             timestamp = timestamp or item.timestamp
-        prediction = fuse(evidence, latitude, longitude, timestamp)
-        if len(selected) > 1:
-            prediction.explanation += (
-                " The selected reference samples form a simulated combined observation."
-            )
+        prediction, review = investigate(evidence, latitude, longitude, timestamp, models=models)
+        if signal is not None:
+            start = review["sensors"][0]["inspect_window"]["start"]
+            visualization = await run_in_threadpool(preview_signal, signal, start)
+        if sensitivity:
+            from .sensitivity import add_sensitivity
+
+            await run_in_threadpool(add_sensitivity, review, evidence, models, signal, picture)
         if use_adaption:
             prediction = await run_in_threadpool(adaption_explain, prediction)
+        if len(selected) > 1:
+            caveat = "The selected reference samples form a simulated combined observation."
+            prediction.explanation += " " + caveat
+            review["limitations"].append(caveat)
         return {
             "prediction": prediction.model_dump(),
+            "investigation": review,
             "visualization": visualization,
             "samples": [item.model_dump(exclude={"path"}) for item in selected],
             "simulated_pair": len(selected) > 1,

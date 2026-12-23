@@ -11,11 +11,14 @@ from threadpoolctl import threadpool_limits
 
 from .batch import offline, sources
 from .birdnet_features import BIRDNET_ALIASES, BirdnetEncoder
+from .call_scan import perch_vectors, recurring_windows, scan_features, unique_recordings
+from .call_search import find_matches, index_recording
 from .config import SEED
 from .discovery import density_clusters
 from .features import decode_audio
-from .inference import WildlifeModels
+from .inference import get_models
 from .open_set import unit_vectors
+from .shared_neighbors import shared_clusters
 from .train_calls import session
 
 METHOD = "whole_profile_density"
@@ -110,33 +113,29 @@ def review_groups(labels, similarity, rows, offsets, cross):
     return sorted(results, key=lambda g: (-g["sessions"], -g["cosine"]))
 
 
-def review_calls(rows, values):
+def review_calls(rows, values, *, shared=False):
     """Use only recording IDs, session groups, timestamps and acoustic evidence."""
     if len(rows) != len(values) or not np.isfinite(values).all():
         raise ValueError("Invalid acoustic evidence")
-    labels = density_clusters(values) if len(rows) >= 5 else np.full(len(rows), -1)
     groups = np.array([session(r) for r in rows])
+    if shared:
+        labels = shared_clusters(values, groups)
+    else:
+        labels = density_clusters(values) if len(rows) >= 5 else np.full(len(rows), -1)
     cross = groups[:, None] != groups[None, :]
     times = np.zeros(len(rows))
     similarity = np.clip(values @ values.T, -1, 1)
     return {
-        "method": METHOD,
+        "method": "shared_neighbors" if shared else METHOD,
         "window_s": 4,
         "groups": review_groups(labels, similarity, rows, times, cross),
         "reciprocal_neighbors": nearest_matches(similarity, rows, times, cross),
     }
 
 
-def analyze_records(lines, model, encoder):
-    """Review only recordings flagged unfamiliar by the frozen audio classifier."""
-    seen, clips_seen = set(), {}
-    decisions, rows, features, pending = [], [], [], []
-
-    def flush():
-        if pending:
-            features.append(response_features(*whole_features(encoder, np.stack(pending))))
-            pending.clear()
-
+def audio_records(lines, decisions):
+    """Decode valid audio once and keep errors in input order for both review modes."""
+    seen = set()
     for line in lines:
         result = {"id": None}
         decisions.append(result)
@@ -170,6 +169,105 @@ def analyze_records(lines, model, encoder):
         except (ValueError, TypeError, OSError, RuntimeError, KeyError) as exc:
             result["error"] = str(exc) if type(exc) is ValueError else type(exc).__name__
             continue
+        yield result, samples, group.strip() if group else None, paths["audio"].resolve(), start
+
+
+def search_records(lines, encoder, query_id, window=0):
+    """Search all valid recordings, including known, ambiguous and noise predictions."""
+    decisions = []
+    tracks = [
+        index_recording(encoder, samples, id=r["id"], group=group, path=path, offset=start)
+        for r, samples, group, path, start in audio_records(lines, decisions)
+    ]
+    queries = [track for track in tracks if str(track.id) == query_id]
+    if (
+        len(queries) != 1
+        or sum(str(d["id"]) == query_id for d in decisions if d["id"] is not None) != 1
+    ):
+        raise ValueError("Expected one valid audio row for --query-id")
+    query = queries[0]
+    return {
+        "scope": "Review only. Similarity is not a species probability. Up to 180 seconds per file.",
+        "method": "whole",
+        "window_s": 4,
+        "query": {"id": query.id, "start_s": query.offset + window * 4},
+        "observations": decisions,
+        "matches": find_matches(query, window, tracks),
+    }
+
+
+def scan_records(lines, model, *, shared=False, representation="birdnet", perch=None):
+    """Select recurring windows, then return review timestamps without assigning species."""
+    decisions = []
+    tracks = []
+    for r, samples, group, path, start in audio_records(lines, decisions):
+        track = index_recording(
+            model.birdnet,
+            samples,
+            id=r["id"],
+            group=group,
+            path=path,
+            offset=start,
+            noise_bundle=model.transfer,
+        )
+        extra = perch_vectors(perch, samples, track) if perch is not None else None
+        tracks.append(scan_features(track, extra, representation))
+    unique, duplicates = unique_recordings(tracks)
+    selected = recurring_windows(unique)
+    results = {r["id"]: r for r in decisions if "error" not in r}
+    for key, previous in duplicates.items():
+        results[key]["duplicate_of"] = previous
+    rows, vectors = [], []
+    for track in unique:
+        record = results[track.id]
+        if track.id not in selected:
+            record["skipped"] = "No usable window or independent session"
+            continue
+        i = selected[track.id]
+        record["start_s"] = track.offset + 4 * i
+        group = f"session:{track.group}" if track.group else f"file:{len(rows)}"
+        rows.append(
+            {"id": track.id, "source": "batch", "group_id": group, "offset": record["start_s"]}
+        )
+        vectors.append(track.vectors[i])
+    values = np.stack(vectors) if vectors else np.empty((0, 0))
+    review = review_calls(rows, values, shared=shared)
+    similarity = np.clip(values @ values.T, -1, 1)
+    for i, row in enumerate(rows):
+        seen = {row["group_id"]}
+        matches = []
+        for j in np.argsort(-similarity[i], kind="stable"):
+            other = rows[j]
+            if other["group_id"] in seen:
+                continue
+            seen.add(other["group_id"])
+            matches.append(
+                {"id": other["id"], "start_s": other["offset"], "cosine": float(similarity[i, j])}
+            )
+            if len(matches) == 5:
+                break
+        results[row["id"]]["matches"] = matches
+    return {
+        **review,
+        **({"representation": representation} if representation != "birdnet" else {}),
+        "method": "shared_neighbors_scan" if shared else "noise_filtered_cross_session_scan",
+        "scope": "Review only. Up to 180 seconds per file. Shared background can produce similar calls and unreliable clusters.",
+        "observations": decisions,
+        "selected_recordings": len(rows),
+    }
+
+
+def analyze_records(lines, model, encoder):
+    """Review only recordings flagged unfamiliar by the frozen audio classifier."""
+    clips_seen = {}
+    decisions, rows, features, pending = [], [], [], []
+
+    def flush():
+        if pending:
+            features.append(response_features(*whole_features(encoder, np.stack(pending))))
+            pending.clear()
+
+    for result, samples, group, _, start in audio_records(lines, decisions):
         evidence = model.analyze_audio(samples)
         result["classification"] = evidence.classification
         if evidence.classification != "unknown":
@@ -180,13 +278,13 @@ def analyze_records(lines, model, encoder):
         if digest in clips_seen:
             result["duplicate_of"] = clips_seen[digest]
             continue
-        clips_seen[digest] = row["id"]
+        clips_seen[digest] = result["id"]
         rows.append(
             {
                 "source": "batch",
-                "id": row["id"],
+                "id": result["id"],
                 "offset": start + offset,
-                "group_id": group.strip() if group else f"file:{digest.hex()}",
+                "group_id": group or f"file:{digest.hex()}",
             }
         )
         pending.append(clip)
@@ -207,25 +305,78 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--scan-field",
+        action="store_true",
+        help="Find recurring four-second windows in a small batch of field recordings",
+    )
+    modes.add_argument("--query-id", help="Search all recordings using a call from this row")
+    parser.add_argument(
+        "--scan-encoder",
+        choices=("birdnet", "perch", "combined"),
+        help="Field similarity features. All modes use BirdNET for the noise filter.",
+    )
+    parser.add_argument(
+        "--shared-neighbors",
+        action="store_true",
+        help="Group field windows using shared neighbors from at least four sessions",
+    )
+    parser.add_argument(
+        "--query-window", type=int, help="Zero-based 4 s window in query (default 0)"
+    )
     args = parser.parse_args()
+    if args.shared_neighbors and not args.scan_field:
+        parser.error("--shared-neighbors requires --scan-field")
+    if args.scan_encoder and not args.scan_field:
+        parser.error("--scan-encoder requires --scan-field")
+    if args.query_window is not None and (args.query_id is None or args.query_window < 0):
+        parser.error("--query-window requires --query-id and a nonnegative index")
     if args.output.exists() and args.output.samefile(args.input):
         parser.error("Choose a separate output file")
     torch.manual_seed(SEED)
     torch.use_deterministic_algorithms(True)
-    model = WildlifeModels()
-    if model.birdnet is None:
+    model = get_models()
+    if args.query_id is None and model.birdnet is None:
         raise ValueError("Discovery requires the production BirdNET model")
-    encoder = BirdnetEncoder(
-        model.device, model.audio_classes, BIRDNET_ALIASES, separate_human=True
-    )
     with args.input.open("rb") as lines:
-        report = analyze_records(lines, model, encoder)
+        if not args.scan_field:
+            encoder = BirdnetEncoder(
+                model.device, model.audio_classes, BIRDNET_ALIASES, separate_human=True
+            )
+        if args.scan_field:
+            representation = args.scan_encoder or "birdnet"
+            perch = None
+            if representation != "birdnet":
+                from .perch import PerchEncoder
+
+                try:
+                    perch = PerchEncoder(model.audio_classes)
+                except (ImportError, FileNotFoundError, ValueError) as exc:
+                    parser.error(f"Perch scan needs local ONNX Runtime and verified weights. {exc}")
+            report = scan_records(
+                lines,
+                model,
+                shared=args.shared_neighbors,
+                representation=representation,
+                perch=perch,
+            )
+        elif args.query_id is None:
+            report = analyze_records(lines, model, encoder)
+        else:
+            try:
+                report = search_records(lines, encoder, args.query_id, args.query_window or 0)
+            except ValueError as exc:
+                parser.error(str(exc))
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    if args.query_id is not None:
+        print(len(report["observations"]), "inputs,", len(report["matches"]), "matches for review")
+        return
     print(
         len(report["observations"]),
         "inputs,",
-        report["unique_unfamiliar"],
-        "unique unfamiliar,",
+        report["selected_recordings" if args.scan_field else "unique_unfamiliar"],
+        "selected recordings," if args.scan_field else "unique unfamiliar,",
         len(report["groups"]),
         "groups,",
         len(report["reciprocal_neighbors"]),

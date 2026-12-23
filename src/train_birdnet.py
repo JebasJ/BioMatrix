@@ -2,25 +2,26 @@
 
 import json
 from collections import defaultdict
+
+import joblib
 import numpy as np
 import torch
-import joblib
 from sklearn.linear_model import LogisticRegression
-from sklearn.multiclass import OneVsRestClassifier
-from sklearn.preprocessing import StandardScaler
-from sklearn.pipeline import make_pipeline
 from sklearn.metrics import f1_score
+from sklearn.multiclass import OneVsRestClassifier
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
-from .config import PROCESSED, MODELS, ROOT, SEED
+from .birdnet_features import BirdnetEncoder, combined_probabilities
+from .config import MODELS, PROCESSED, ROOT, SEED
 from .features import decode_audio
 from .open_set import (
+    assess,
     calibrate,
     class_prototypes,
     classification_metrics,
-    assess,
     fit_novelty_classifier,
 )
-from .birdnet_features import BirdnetEncoder, combined_probabilities
 
 
 def main():
@@ -243,9 +244,6 @@ def main():
         vp, features[val], vn, kinds[val], prototypes, calibration, context[val]
     )
     tp, tn = predictions(test)
-    novelty, outcomes = assess(
-        tp, features[test], tn, prototypes, calibration, novelty_model, context[test]
-    )
     metrics = classification_metrics(
         tp,
         features[test],

@@ -2,7 +2,9 @@
 
 import json
 from collections import defaultdict
+
 import numpy as np
+
 from .config import MODELS
 from .evaluate import test_evidence, top_hit
 

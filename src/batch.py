@@ -13,9 +13,10 @@ from functools import lru_cache
 from pathlib import Path
 from unittest.mock import patch
 
-from .config import ROOT, SEED, WINDOW_SECONDS
+from .config import PRODUCTION_AUDIO, ROOT, SEED, WINDOW_SECONDS
 
-AUDIO_VARIANTS = ("baseline", "margin_review", "screened_full", "noise_review")
+AUDIO_VARIANTS = ("baseline", "guarded_birdnet", "margin_review", "screened_full", "noise_review")
+BATCH_AUDIO_VARIANTS = (PRODUCTION_AUDIO, *AUDIO_VARIANTS, "reference_rank", "reference_review")
 
 
 @contextmanager
@@ -78,7 +79,7 @@ def sources(row):
     return paths, item
 
 
-def predict(row, *, models=None):
+def predict(row, *, models=None, investigate=False, sensitivity=False):
     paths, item = sources(row)
     from .features import decode_audio, open_image
     from .fusion import fuse
@@ -87,6 +88,7 @@ def predict(row, *, models=None):
     if models is None:
         models = get_models()
     evidence = []
+    wave = image = None
     if "audio" in paths:
         sample = item if item and item.modality == "audio" else None
         start = sample.offset if sample else 0
@@ -103,22 +105,36 @@ def predict(row, *, models=None):
         image = open_image(paths["image"])
         image.thumbnail((1600, 1600))
         evidence.append(models.analyze_image(image))
-    return fuse(evidence, row.get("latitude"), row.get("longitude"), row.get("timestamp"))
+    context = (row.get("latitude"), row.get("longitude"), row.get("timestamp"))
+    if investigate or sensitivity:
+        from .investigation import investigate as explain_evidence
+
+        prediction, report = explain_evidence(evidence, *context, models=models)
+        if sensitivity:
+            from .sensitivity import add_sensitivity
+
+            add_sensitivity(report, evidence, models, wave, image)
+        return prediction, report
+    return fuse(evidence, *context)
 
 
-def process(line, use_adaption=False, *, models=None):
+def process(line, use_adaption=False, *, models=None, investigate=False, sensitivity=False):
     identity = None
     try:
         row = json.loads(line)
         if isinstance(row, dict) and type(row.get("id")) in (str, int):
             identity = row["id"]
         with offline():
-            prediction = predict(row, models=models)
+            result = predict(row, models=models, investigate=investigate, sensitivity=sensitivity)
+            prediction, review = result if investigate or sensitivity else (result, None)
         if use_adaption:
             from .adaption_explain import explain
 
             prediction = explain(prediction)
-        return {"id": identity, **prediction.model_dump(mode="json")}
+        output = {"id": identity, **prediction.model_dump(mode="json")}
+        if review is not None:
+            output["investigation"] = review
+        return output
     except Exception as exc:  # noqa: BLE001 - isolate decoder and model failures per row
         message = (
             str(exc)
@@ -128,7 +144,9 @@ def process(line, use_adaption=False, *, models=None):
         return {"id": identity, "error": {"code": type(exc).__name__, "message": message}}
 
 
-def run(source, destination, use_adaption=False, *, models=None):
+def run(
+    source, destination, use_adaption=False, *, models=None, investigate=False, sensitivity=False
+):
     if source.resolve() == destination.resolve() or (
         destination.exists() and source.samefile(destination)
     ):
@@ -137,7 +155,9 @@ def run(source, destination, use_adaption=False, *, models=None):
     count = errors = 0
     with source.open("rb") as handle, destination.open("w", encoding="utf8") as output:
         for line in handle:
-            result = process(line, use_adaption, models=models)
+            result = process(
+                line, use_adaption, models=models, investigate=investigate, sensitivity=sensitivity
+            )
             count += 1
             errors += int("error" in result)
             output.write(json.dumps(result, sort_keys=True, allow_nan=False) + "\n")
@@ -156,10 +176,20 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--use-adaption", action="store_true")
     parser.add_argument(
+        "--sensitivity",
+        action="store_true",
+        help="Include investigation with audio muting and image occlusion checks",
+    )
+    parser.add_argument(
+        "--investigate",
+        action="store_true",
+        help="Include offline evidence, single-sensor decisions and review guidance",
+    )
+    parser.add_argument(
         "--audio-variant",
-        choices=AUDIO_VARIANTS,
-        default="baseline",
-        help="Use one audio model for this batch only. Default is production BirdNET.",
+        choices=BATCH_AUDIO_VARIANTS,
+        default=PRODUCTION_AUDIO,
+        help="Use one audio model for this batch only. Use baseline for the historical BirdNET model.",
     )
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     args = parser.parse_args()
@@ -173,11 +203,18 @@ def main():
         torch.backends.cudnn.benchmark = False
         torch.use_deterministic_algorithms(True)
         models = None
-        if args.audio_variant != "baseline":
+        if args.audio_variant != PRODUCTION_AUDIO:
             from .inference import WildlifeModels
 
             models = WildlifeModels(audio_variant=args.audio_variant)
-    run(args.input, args.output, args.use_adaption, models=models)
+    run(
+        args.input,
+        args.output,
+        args.use_adaption,
+        models=models,
+        investigate=args.investigate,
+        sensitivity=args.sensitivity,
+    )
 
 
 if __name__ == "__main__":
