@@ -94,10 +94,38 @@ def test_local_reports_match_review_and_keep_known_candidates():
     assert shared["audio_clustering"] == "shared_neighbors"
     for report, key in [(original, "density"), (shared, "shared")]:
         audio = next(m for m in report["metrics"] if m["modality"] == "audio")
+        assert report["audio_clustering"] == audio["clustering_method"]
         for metric in ("clusters", "unclustered", "reference_label_purity"):
             assert audio[metric] == results["test"][key][metric]
     assert [m for m in shared["metrics"] if m["modality"] == "image"] == [
         m for m in original["metrics"] if m["modality"] == "image"
+    ]
+
+
+def test_production_discovery_reports_are_distinct_session_disjoint_and_consistent():
+    prod_dir = MODELS / "audio_production"
+    density_path = prod_dir / "discovery.json"
+    shared_path = prod_dir / "shared_neighbors.json"
+    if not (density_path.exists() and shared_path.exists()):
+        pytest.skip("Requires production discovery and shared_neighbors reports")
+    density = json.loads(density_path.read_text())
+    shared = json.loads(shared_path.read_text())
+    assert density["audio_review"] == shared["audio_review"]
+    # Same observation IDs across both reports for dashboard toggling, but distinct audio algorithms
+    assert [p["id"] for p in density["points"]] == [p["id"] for p in shared["points"]]
+    d_audio = next(m for m in density["metrics"] if m["modality"] == "audio")
+    s_audio = next(m for m in shared["metrics"] if m["modality"] == "audio")
+    assert density["audio_clustering"] == d_audio["clustering_method"] == "hdbscan_density"
+    assert shared["audio_clustering"] == s_audio["clustering_method"] == "known_svd4_shared"
+    assert s_audio.get("svd_shared_session_overlap") == 0
+    assert s_audio.get("svd_excluded_eval_sessions", 0) > 0
+    # Reports must NOT be accidentally duplicated when audio algorithms differ
+    d_assign = [p["cluster"] for p in density["points"] if p["modality"] == "audio"]
+    s_assign = [p["cluster"] for p in shared["points"] if p["modality"] == "audio"]
+    assert d_assign != s_assign
+    # Visual clustering stays identical across both audio toggle views
+    assert [m for m in density["metrics"] if m["modality"] == "image"] == [
+        m for m in shared["metrics"] if m["modality"] == "image"
     ]
 
 

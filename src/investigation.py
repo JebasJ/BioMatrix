@@ -57,17 +57,20 @@ def sensor_reason(item, models):
 def sensor_report(item, models):
     top = item.candidates[0].confidence if item.candidates else None
     second = item.candidates[1].confidence if len(item.candidates) > 1 else None
+    displayed_gap = top - second if second is not None else None
     minimum, margin = GATE[:2] if item.modality == "audio" else GATE[2:]
     result = {
         "modality": item.modality,
         "classification": item.classification,
         "candidate": lead(item),
         "score": top,
-        "gap": top - second if second is not None else None,
+        "gap": displayed_gap,
         "passes_gate": decisive(item, minimum, margin),
         "decision_evidence": sensor_reason(item, models),
         "calibration": calibrated_lead(item, models),
     }
+    if item.decision_margin is not None:
+        result["decision_margin"] = item.decision_margin
     # Point to evidence that can be inspected directly. A high score alone cannot
     # establish which frequency or pixel caused the network's prediction.
     if item.segments:

@@ -472,3 +472,26 @@ With `imageomics/bioclip-2` (`2957b322...`), `timm/vit_large_patch14_reg4_dinov2
 ```
 
 Live inference (`src/inference.py`, `src/vision_bioclip.py`, `src/sensitivity.py`) runs 100% offline inside `.venv` using only PyTorch and ONNX Runtime (no `open_clip` or `ultralytics` runtime dependency). See [vision results](../evaluation.md#vision-recognition-and-open-set-upgrade-bioclip-2--megadetector-v1000-larch) and [discovery results](../evaluation.md#discovery-and-clustering-upgrades-acoustic-and-visual).
+
+## Trail-cam unknown expansion, overlap audio, `clean_hybrid` calibration, and Adaption v2 slice
+
+All new large external datasets stay strictly under `data/expansion/datasets/` (symlinked to `/mnt/hdd2` to preserve `/home` space):
+
+```sh
+.venv/bin/python -m scripts.collect_trailcam_holdout
+.venv/bin/python -m src.evaluate_trailcam_openset
+.venv/bin/python -m src.train_bioclip2
+.venv/bin/python -m scripts.collect_overlap_audio
+.venv/bin/python -m src.evaluate_audio_overlap_upgrade
+.venv/bin/python -m src.evaluate_clean_calibration
+.venv/bin/python -m src.adaption_synthetic_v2
+.venv/bin/python -m src.discovery --production
+.venv/bin/python -m src.discovery --production --shared-neighbors
+.venv/bin/python -m src.evaluate_audio_production --application-only
+```
+
+- `collect_trailcam_holdout` + `evaluate_trailcam_openset` + `train_bioclip2` build the `471`-image LILA.science disjoint WCS trail-cam validation/holdout cohorts, deterministically reconstruct the `bc773f3` legacy `cos_energy_zs` baseline via `build_legacy_cos_energy_zs_bundle` so legacy comparisons stay reproducible even after overwriting `models/bioclip2.joblib`, and train/calibrate `eb_knn_hybrid` (`models/bioclip2.joblib`, `5.5 MB`, `models/bioclip2_metrics.json`).
+- `collect_overlap_audio` + `evaluate_audio_overlap_upgrade` fetch `407` strictly disjoint CC-BY-4.0 audio windows (`362` overlapping + `45` single-species: `180` AnuraSet Neotropical frog clips and `4` WABAD `EFFOR` Indonesia soundscapes yielding `227` overlapping 4s windows) and benchmark the exact production lead- and margin-capped 5-view secondary overlap booster (`encode_overlap_subviews` + `augment_overlap_candidates` with recording- / site-day-clustered & dyadic 95% CIs) and session-disjoint `known_svd4_shared` acoustic discovery (`0` shared evaluation groups).
+- `src.discovery --production` writes `models/audio_production/discovery.json` (`hdbscan_density` audio + `empty_svd4_union_knn_k5_c055` visual, initial dashboard view with `useShared: false`), while `src.discovery --production --shared-neighbors` writes `models/audio_production/shared_neighbors.json` (`known_svd4_shared` audio + `empty_svd4_union_knn_k5_c055` visual, toggleable via `?shared_neighbors=true`), keeping dashboard algorithm toggles distinct with matching `audio_clustering` metadata.
+- `evaluate_clean_calibration` fits and promotes zero-intercept temperature scaling strictly from `clean_cal` (`models/species_confidence.json`) BEFORE scoring the four retrospective evaluation cohorts (`models/clean_hybrid_calibration_evaluation.json`, disclosing `clean_cal` OOF Brier/ECE/log-loss regressions, earlier inspection of those cohorts, 3 shared Western Ghats site-days / 2 recording IDs between raw test and paired-aligned, and external Brier CIs spanning zero).
+- `adaption_synthetic_v2` generates and audits `200` strictly unique, validation-sourced training-only synthetic conflict/out-of-sample examples (`60/60` decisive & confidence-consistent conflicts, `models/adaption_synthetic_v2.jsonl`, `models/adaption_synthetic_v2_audit.json`, no LLM retrain launched).

@@ -109,6 +109,33 @@ class BirdnetEncoder:
             return known, embeddings, self.context_scores(scores)
         return known, embeddings
 
+    def encode_overlap_subviews(self, clips):
+        """Pool three 2-second Hann-tapered sub-windows across each 4s clip for secondary callers."""
+        arrays = np.stack([np.asarray(clip, dtype=np.float32) for clip in clips])
+        if arrays.shape[1] < 128000:
+            arrays = np.pad(arrays, ((0, 0), (0, 128000 - arrays.shape[1])))
+        n = len(arrays)
+        fade = np.ones(64000, dtype=np.float32)
+        ramp = 0.5 * (1.0 - np.cos(np.pi * np.arange(1600, dtype=np.float32) / 1600.0))
+        fade[:1600] = ramp
+        fade[-1600:] = ramp[::-1]
+        z = np.zeros((n, 16000), dtype=np.float32)
+        views = np.concatenate(
+            [
+                np.concatenate([z, arrays[:, :64000] * fade, z], axis=1),
+                np.concatenate([z, arrays[:, 32000:96000] * fade, z], axis=1),
+                np.concatenate([z, arrays[:, 64000:128000] * fade, z], axis=1),
+            ],
+            axis=0,
+        )
+        with torch.inference_mode():
+            scores, _ = self.model(torch.from_numpy(views).to(self.device))
+        scores = scores.cpu().numpy()
+        pooled = np.maximum.reduce([scores[:n], scores[n : 2 * n], scores[2 * n :]])
+        known = np.zeros((n, len(self.indices)), dtype=np.float32)
+        known[:, self.matched] = pooled[:, np.asarray(self.indices)[self.matched]]
+        return known
+
 
 def combined_probabilities(classifier, features, prior, matched, weight):
     local = classifier.predict_proba(features)

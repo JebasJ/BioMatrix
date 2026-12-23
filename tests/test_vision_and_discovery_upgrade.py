@@ -12,6 +12,8 @@ from src.vision_bioclip import (
     _letterbox,
     _nms,
     crop_animal,
+    eb_class_zscore,
+    knn_cosine_distance,
     score_bioclip2_bundle,
 )
 
@@ -132,3 +134,96 @@ def test_visual_knn_clusters_enforces_cross_group_and_suppresses_background():
 
     # Too few samples returns all -1 safely
     assert (visual_knn_clusters(x[:3], groups[:3]) == -1).all()
+
+
+def test_eb_knn_hybrid_bioclip2_equalizes_multimodal_classes_and_separates_unknowns():
+    rng = np.random.default_rng(13)
+    d = 8
+    classes = ["Species A", "Species B"]
+    # Species A is multimodal (day + night modes) like trail-cam fauna; Species B is unimodal
+    day_a = np.array([1, 0, 0, 0, 0, 0, 0, 0], dtype=np.float32)
+    night_a = np.array([0, 1, 0, 0, 0, 0, 0, 0], dtype=np.float32)
+    mode_b = np.array([0, 0, 1, 0, 0, 0, 0, 0], dtype=np.float32)
+    empty_c = np.array([0, 0, 0, 1, 0, 0, 0, 0], dtype=np.float32)
+    unk_c = np.array([0, 0, 0, 0, 1, 0, 0, 0], dtype=np.float32)
+
+    pts_a = np.vstack(
+        [
+            unit_vectors(day_a + 0.04 * rng.normal(size=(10, d))),
+            unit_vectors(night_a + 0.04 * rng.normal(size=(10, d))),
+        ]
+    )
+    pts_b = unit_vectors(mode_b + 0.04 * rng.normal(size=(20, d)))
+    pts_e = unit_vectors(empty_c + 0.04 * rng.normal(size=(20, d)))
+
+    x_full = np.vstack([pts_a, pts_b, pts_e])
+    x_fused = unit_vectors(np.hstack([x_full, x_full]))
+    y = ["Species A"] * 20 + ["Species B"] * 20 + ["__empty__"] * 20
+    clf = LogisticRegression(C=5.0, max_iter=300, random_state=0).fit(x_fused, y)
+
+    ref_crop = np.vstack([pts_a, pts_b]).astype(np.float16)
+    ref_fused = unit_vectors(np.hstack([ref_crop, ref_crop])).astype(np.float16)
+    # Multimodal night query matches Species A night exemplars closely via kNN!
+    d_night = knn_cosine_distance(night_a[None, :], ref_crop, k=3)[0]
+    d_unk = knn_cosine_distance(unk_c[None, :], ref_crop, k=3)[0]
+    assert d_night < 0.05 and d_unk > 0.8
+
+    # Empirical-Bayes per-class z-score equalizes different per-class scales
+    oof_stats = {
+        "global": {
+            "knn3_crop": [0.05, 0.05],
+            "knn3_fused": [0.05, 0.05],
+            "energy": [-2.0, 0.5],
+            "zs_pred_dist": [0.1, 0.1],
+        },
+        "by_class": {
+            s: [
+                {"n": 20, "mean": 0.05 if s != "energy" else -2.0, "var": 0.01},
+                {"n": 20, "mean": 0.05 if s != "energy" else -2.0, "var": 0.01},
+            ]
+            for s in ("knn3_crop", "knn3_fused", "energy", "zs_pred_dist")
+        },
+    }
+    z = eb_class_zscore(
+        np.array([0.05, 0.55], dtype=np.float32),
+        np.array([0, 0]),
+        oof_stats,
+        "knn3_crop",
+        prior_m=5.0,
+    )
+    assert z[1] > z[0] + 3.0
+
+    bundle = {
+        "classifier": clf,
+        "classes": classes,
+        "prototypes": unit_vectors(np.vstack([pts_a.mean(0), pts_b.mean(0)])),
+        "ref_crop": ref_crop,
+        "ref_fused": ref_fused,
+        "oof_class_stats": oof_stats,
+        "known_text": np.vstack([night_a, mode_b]),
+        "generic_wildlife_text": np.vstack([unk_c]),
+        "calibration": {
+            "novelty_method": "eb_knn_hybrid",
+            "weights": {
+                "knn3_crop": 0.35,
+                "knn3_fused": 0.25,
+                "energy": 0.25,
+                "zs_pred_dist": 0.15,
+            },
+            "knn_k": 3,
+            "prior_m": 5.0,
+            "alpha_classifier_empty": 0.50,
+            "noise_threshold": 0.52,
+            "novelty_low": -1.0,
+            "novelty_high": 3.0,
+            "novelty_threshold": 0.55,
+            "ambiguous_margin": 0.04,
+        },
+    }
+    queries = np.vstack([night_a, unk_c, empty_c])
+    probs, noise, novelty, outcomes = score_bioclip2_bundle(
+        bundle, queries, queries, np.array([0.92, 0.88, 0.02], dtype=np.float32)
+    )
+    assert probs[0].argmax() == 0
+    assert outcomes == ["known", "unknown", "noise"]
+    assert novelty[1] > novelty[0] and noise[2] > noise[0]

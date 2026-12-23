@@ -158,6 +158,32 @@ def test_calibration_scope_and_missing_artifacts(tmp_path, models, monkeypatch):
         assert confidence.calibrated_lead(a, models) is None
         models.audio_variant = "reference_rank"
         assert confidence.calibrated_lead(item(), models) is None
+
+        # clean_hybrid temperature calibration requires matching policy_sha256
+        from src.evaluate_clean_calibration import clean_hybrid_policy_sha256
+
+        ch_mapping = {
+            **mapping,
+            "method": "temperature",
+            "slope": 0.65,
+            "intercept": 0.0,
+            "policy_sha256": clean_hybrid_policy_sha256(),
+        }
+        path.write_text(json.dumps({"audio": mapping, "clean_hybrid": ch_mapping}))
+        confidence.load_mapping.cache_clear()
+        models.audio_variant = "clean_hybrid"
+        cal_ch = confidence.calibrated_lead(item(), models)
+        assert cal_ch is not None
+        assert cal_ch["method"] == "temperature"
+        assert "site_shift_warning" in cal_ch
+        assert 0.5 < cal_ch["estimated_correct"] < 0.87
+
+        # Stale policy hash must disable clean_hybrid calibration safely
+        path.write_text(
+            json.dumps({"audio": mapping, "clean_hybrid": {**ch_mapping, "policy_sha256": "stale"}})
+        )
+        confidence.load_mapping.cache_clear()
+        assert confidence.calibrated_lead(item(), models) is None
     finally:
         confidence.load_mapping.cache_clear()
 

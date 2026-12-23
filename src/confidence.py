@@ -25,12 +25,16 @@ def fingerprint(modality):
     return hashlib.sha256((MODELS / HEADS[modality]).read_bytes()).hexdigest()
 
 
-@lru_cache(maxsize=2)
-def load_mapping(modality):
+@lru_cache(maxsize=4)
+def load_mapping(modality, variant="baseline"):
     if not CALIBRATION.is_file() or not (MODELS / HEADS[modality]).is_file():
         return None
     try:
-        entry = json.loads(CALIBRATION.read_text())[modality]
+        key = "clean_hybrid" if (modality == "audio" and variant == "clean_hybrid") else modality
+        data = json.loads(CALIBRATION.read_text())
+        if key not in data:
+            return None
+        entry = data[key]
         if (
             entry["passed_validation"] is True
             and entry["head_sha256"] == fingerprint(modality)
@@ -38,6 +42,14 @@ def load_mapping(modality):
             and entry["slope"] > 0
             and 0 < entry["groups"] <= entry["examples"]
         ):
+            if key == "clean_hybrid":
+                from .clean_pipeline import CLEAN_HYBRID_BN
+
+                expected_pol = hashlib.sha256(
+                    json.dumps(CLEAN_HYBRID_BN._asdict(), sort_keys=True).encode()
+                ).hexdigest()
+                if entry.get("policy_sha256") != expected_pol:
+                    return None
             return entry
     except (KeyError, TypeError, ValueError, OSError):
         # Optional calibration must never block an otherwise usable prediction.
@@ -54,8 +66,9 @@ def calibrated_lead(item, models):
         or models is None
     ):
         return None
+    variant = getattr(models, "audio_variant", None)
     if (
-        models.audio_variant != "baseline"
+        variant not in ("baseline", "clean_hybrid")
         or models.birdnet is None
         or len(item.segments) != 1
         or item.segments[0].classification != "known"
@@ -64,12 +77,19 @@ def calibrated_lead(item, models):
     first = item.candidates[0]
     if first.confidence != item.confidence:
         return None
-    mapping = load_mapping(item.modality)
+    mapping = load_mapping(item.modality, variant=variant)
     if mapping is None:
         return None
-    return {
+    out = {
         "species": first.species,
         "estimated_correct": estimate(first.confidence, mapping),
         "validation_examples": mapping["examples"],
         "validation_groups": mapping["groups"],
     }
+    if variant == "clean_hybrid":
+        out["method"] = mapping.get("method", "temperature")
+        out["site_shift_warning"] = (
+            "Fitted strictly on clean_cal timing-verified recordings via zero-intercept temperature "
+            "scaling; accuracy can still shift at unseen sites with different unfamiliar-species prevalence."
+        )
+    return out

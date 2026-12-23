@@ -36,8 +36,9 @@ def decisive(item, minimum, margin):
         return False
     top = item.candidates[0].confidence
     second = item.candidates[1].confidence if len(item.candidates) > 1 else 0
+    gap = item.decision_margin if item.decision_margin is not None else (top - second)
     min_quality = AUDIO_DECISIVE_QUALITY if item.modality == "audio" else IMAGE_DECISIVE_QUALITY
-    return top >= minimum and top - second >= margin and item.quality >= min_quality
+    return top >= minimum and gap >= margin and item.quality >= min_quality
 
 
 # Frozen by the validation-only search in evaluate.select_gate.

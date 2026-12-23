@@ -110,7 +110,38 @@ def clean_hybrid_decisions(
     return result.tolist()
 
 
-def clean_hybrid_scores(bundle, prior, embeddings, context, exact_matched, policy=CLEAN_HYBRID_BN):
+def augment_overlap_candidates(prior_2v, subview_scores, *, preserve_margin=0.10):
+    """Boost secondary overlapping species strictly below lead top-1, decisive margin, and credible-set cutoff."""
+    base = np.asarray(prior_2v, dtype=np.float32).copy()
+    sub = np.asarray(subview_scores, dtype=np.float32)
+    if base.shape != sub.shape or base.ndim != 2 or not np.isfinite(sub).all():
+        raise ValueError("Invalid overlap sub-view candidate inputs")
+    rows = np.arange(len(base))
+    lead_idx = base.argmax(axis=1)
+    lead_val = base[rows, lead_idx]
+    # Preserve top-1 lead/confidence, decisive() margin (0.10), and fusion credible_sets
+    # (max(0.25, lead * 0.65)) on known-eligible windows while still clearing the 0.025 review floor.
+    known_cap = np.minimum(
+        lead_val - preserve_margin - 1e-4,
+        np.maximum(0.25, lead_val * 0.65) - 1e-4,
+    )
+    cap = np.where(lead_val >= 0.15, known_cap, lead_val - 1e-4)
+    cap = np.maximum(0.0, cap)[:, None]
+    boosted = np.maximum(base, np.minimum(sub, cap))
+    boosted[rows, lead_idx] = lead_val
+    return boosted.astype(np.float32)
+
+
+def clean_hybrid_scores(
+    bundle,
+    prior,
+    embeddings,
+    context,
+    exact_matched,
+    policy=CLEAN_HYBRID_BN,
+    *,
+    subview_scores=None,
+):
     """Score windows with mapped BirdNET 3.0 and the clean-calibrated hybrid open-set gate."""
     original, outside = legacy_inputs(prior, context[:, :2], exact_matched)
     _, noise, novelty, base_out = score_windows(
@@ -118,7 +149,12 @@ def clean_hybrid_scores(bundle, prior, embeddings, context, exact_matched, polic
     )
     noise_t = bundle["calibration"]["noise_threshold"]
     decisions = clean_hybrid_decisions(prior, prior, context, base_out, noise, noise_t, policy)
-    return np.asarray(prior, dtype=np.float32), noise, novelty, decisions
+    scores = (
+        augment_overlap_candidates(prior, subview_scores)
+        if subview_scores is not None
+        else np.asarray(prior, dtype=np.float32)
+    )
+    return scores, noise, novelty, decisions
 
 
 def select_clean_hybrid_policy(

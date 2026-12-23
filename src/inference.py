@@ -399,7 +399,17 @@ class WildlifeModels:
             prior, embeddings, context, calls = [
                 np.concatenate(parts) if parts[0] is not None else None for parts in zip(*chunks)
             ]
+            subview_scores = None
             if self.audio_variant == "clean_hybrid":
+                if hasattr(self.birdnet, "encode_overlap_subviews"):
+                    with self.lock:
+                        subview_scores = np.concatenate(
+                            [
+                                self.birdnet.encode_overlap_subviews(source_clips[i : i + 12])
+                                for i in range(0, len(source_clips), 12)
+                            ]
+                        )
+                extra = {"subview_scores": subview_scores} if subview_scores is not None else {}
                 probabilities, noise, novelty, outcomes = clean_hybrid_scores(
                     self.transfer,
                     prior,
@@ -407,6 +417,7 @@ class WildlifeModels:
                     context,
                     self.birdnet.exact_matched,
                     CLEAN_HYBRID_BN,
+                    **extra,
                 )
             elif self.audio_variant == "guarded_birdnet":
                 probabilities, noise, novelty, outcomes = guarded_scores(
@@ -547,12 +558,27 @@ class WildlifeModels:
             if outcome == "noise"
             else candidates_from(maxima, self.audio_classes, "audio", minimum=minimum)
         )
+        decision_margin = None
+        if (
+            self.birdnet is not None
+            and self.audio_variant == "clean_hybrid"
+            and subview_scores is not None
+            and outcome != "noise"
+        ):
+            pre_cands = candidates_from(
+                prior[rankable].max(axis=0), self.audio_classes, "audio", minimum=minimum
+            )
+            if pre_cands:
+                pre_top = pre_cands[0].confidence
+                pre_second = pre_cands[1].confidence if len(pre_cands) > 1 else 0.0
+                decision_margin = float(max(0.0, min(1.0, pre_top - pre_second)))
         notes = ["Four-second windows, multilabel acoustic predictions."]
         if self.birdnet is not None and self.audio_variant == "clean_hybrid":
             notes.append(
                 "Clean hybrid BirdNET 3.0 ranks directly with mapped pretrained probabilities "
                 "and gates open-set calls using a clean-calibrated monotonic outside-animal margin "
-                "with clear-call rescue. Species ranking scores are uncalibrated."
+                "with clear-call rescue. Accepted single-window probabilities use clean_cal "
+                "zero-intercept temperature calibration when verified, subject to unseen-site shift."
             )
         elif self.birdnet is not None and self.audio_variant == "guarded_birdnet":
             notes.append(
@@ -604,6 +630,7 @@ class WildlifeModels:
             novelty_score=float(novelty[useful].max()),
             noise_score=float(noise.mean()),
             quality=float(np.mean(quality)),
+            decision_margin=decision_margin,
             segments=segments,
             notes=notes,
         )

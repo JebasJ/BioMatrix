@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from src.adaption_audit import audit, checks
 
 
@@ -116,3 +118,90 @@ def test_adapted_examples_join_source_and_require_caveats(monkeypatch, tmp_path)
     examples = adaption_explain.adapted_examples("unknown")
     assert len(examples) == 1 and "ignored" not in json.dumps(examples)
     assert not adaption_explain.adapted_examples("known")
+
+
+def test_adaption_synthetic_v2_explanations_pass_all_audit_checks(empty_occurrence_sample):
+    from src.adaption_synthetic_v2 import _grounded_explanation
+    from src.fusion import fuse
+    from src.schemas import Candidate, ModalityEvidence
+
+    a_known = ModalityEvidence(
+        modality="audio",
+        classification="known",
+        candidates=[Candidate(species="Psilopogon viridis", confidence=0.72, modalities=["audio"])],
+        confidence=0.72,
+        novelty_score=0.12,
+        noise_score=0.05,
+        quality=0.80,
+    )
+    i_conflict = ModalityEvidence(
+        modality="image",
+        classification="known",
+        candidates=[Candidate(species="Muntiacus muntjak", confidence=0.91, modalities=["image"])],
+        confidence=0.91,
+        novelty_score=0.10,
+        noise_score=0.02,
+        quality=0.80,
+    )
+    pred = fuse([a_known, i_conflict])
+    assert pred.conflict is True and pred.classification == "ambiguous"
+    text = _grounded_explanation(pred, [a_known, i_conflict], "multimodal_conflict")
+    res = checks(
+        {
+            "classification": pred.classification,
+            "candidates": [c.species for c in pred.candidates],
+            "explanation": text,
+        },
+        pred.classification,
+        [c.species for c in pred.candidates],
+        missing=False,
+        uncertain=True,
+        require_list=True,
+    )
+    assert res["json_valid"] and res["classification_preserved"] and res["species_preserved"]
+    assert res["uncertainty_preserved"] and not res["unsupported_claim"]
+    assert "conflict" in text.lower()
+
+
+def test_adaption_synthetic_v2_promote_decisive_and_saved_artifact_invariants():
+    from src.adaption_synthetic_v2 import OUT_AUDIT, OUT_JSONL, _promote_decisive
+    from src.fusion import GATE, decisive
+    from src.schemas import Candidate, ModalityEvidence
+
+    # Unit check: _promote_decisive aligns modality confidence and lead candidate confidence
+    weak_img = ModalityEvidence(
+        modality="image",
+        classification="known",
+        candidates=[
+            Candidate(species="Muntiacus muntjak", confidence=0.49, modalities=["image"]),
+            Candidate(species="Rusa unicolor", confidence=0.45, modalities=["image"]),
+        ],
+        confidence=0.49,
+        novelty_score=0.10,
+        noise_score=0.02,
+        quality=0.80,
+    )
+    strong_img = _promote_decisive(weak_img, 0.7512, GATE[3])
+    assert strong_img.confidence == strong_img.candidates[0].confidence == pytest.approx(0.7512)
+    assert decisive(strong_img, *GATE[2:]) is True
+
+    # Saved artifact check (skipped on source-only checkout)
+    if not (OUT_JSONL.exists() and OUT_AUDIT.exists()):
+        pytest.skip("Requires generated models/adaption_synthetic_v2 artifacts")
+    rows = [json.loads(line) for line in OUT_JSONL.read_text().splitlines() if line.strip()]
+    audit = json.loads(OUT_AUDIT.read_text())
+    assert len(rows) == 200
+    assert len({r["prompt"] for r in rows}) == 200
+    assert audit["unique_prompts"] == 200
+    assert audit["conflict_both_decisive"] == 60
+    assert audit["conflict_candidate_confidence_consistent"] == 60
+    conflicts = [r for r in rows if r["metadata"]["category"] == "multimodal_conflict"]
+    assert len(conflicts) == 60
+    for rec in conflicts:
+        ev_json = json.loads(rec["prompt"].split("Evidence: ", 1)[1])
+        mods = [ModalityEvidence(**m) for m in ev_json["modalities"]]
+        assert len(mods) == 2
+        assert abs(mods[0].confidence - mods[0].candidates[0].confidence) < 1e-6
+        assert abs(mods[1].confidence - mods[1].candidates[0].confidence) < 1e-6
+        assert decisive(mods[0], *GATE[:2]) is True
+        assert decisive(mods[1], *GATE[2:]) is True

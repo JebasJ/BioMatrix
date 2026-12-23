@@ -47,6 +47,39 @@ def density_clusters(embeddings):
     ).fit_predict(embeddings)
 
 
+def audio_known_basis(train_embeddings, train_rows, classes, *, rank=4, exclude_sessions=None):
+    """Compute top-k SVD basis strictly from session-disjoint training known-species prototypes."""
+    excluded = set(exclude_sessions) if exclude_sessions else set()
+    if excluded:
+        from .train_calls import session
+    u = unit_vectors(train_embeddings)
+    protos = []
+    for name in classes:
+        idx = [
+            i
+            for i, r in enumerate(train_rows)
+            if r["kind"] == "known"
+            and name in r["labels"]
+            and (not excluded or session(r) not in excluded)
+        ]
+        if idx:
+            protos.append(unit_vectors(u[idx].mean(axis=0, keepdims=True))[0])
+    if len(protos) < rank:
+        return None
+    return np.linalg.svd(np.vstack(protos), full_matrices=False)[2][:rank].astype(np.float32)
+
+
+def project_out_basis(embeddings, basis):
+    """Project unit embeddings orthogonal to a low-rank subspace (known-species or empty-frame basis)."""
+    u = unit_vectors(embeddings)
+    if basis is None or not len(basis):
+        return u
+    comp = np.asarray(basis, dtype=np.float32)
+    if comp.shape[1] != u.shape[1]:
+        return u
+    return unit_vectors(u - (u @ comp.T) @ comp)
+
+
 def visual_knn_clusters(embeddings, groups, *, bg_basis=None, k=5, cutoff=0.55):
     """Validation-selected empty-frame SVD suppression + union-kNN complete linkage."""
     u = unit_vectors(embeddings)
@@ -125,6 +158,8 @@ def main(*, shared=False, production=False):
     metrics = []
     queue = []
     reviews = {}
+    audio_method = None
+    visual_method = None
     for modality in ("audio", "image"):
         model_prefix = (
             "birdnet"
@@ -158,7 +193,42 @@ def main(*, shared=False, production=False):
             continue
         embeddings = unit_vectors(data["embeddings"][selected])
         coords = PCA(n_components=2, random_state=SEED).fit_transform(embeddings)
-        if modality == "audio" and (shared or production):
+        svd_info = {}
+        if modality == "audio" and production and shared:
+            from .train_calls import session
+
+            groups = [session(rows[i]) for i in selected]
+            eval_sessions = {session(r) for r in rows}
+            train_archive = MODELS / f"{model_prefix}_train.npz"
+            known_basis = None
+            if train_archive.exists():
+                with np.load(train_archive, allow_pickle=False) as tr_z:
+                    tr_rows = [metadata[int(j)] for j in tr_z["indices"]]
+                    kept_sessions = {
+                        session(r)
+                        for r in tr_rows
+                        if r["kind"] == "known" and session(r) not in eval_sessions
+                    }
+                    assert kept_sessions.isdisjoint(eval_sessions)
+                    known_basis = audio_known_basis(
+                        tr_z["embeddings"],
+                        tr_rows,
+                        classes,
+                        rank=4,
+                        exclude_sessions=eval_sessions,
+                    )
+                    svd_info = {
+                        "svd_excluded_eval_sessions": len(eval_sessions),
+                        "svd_shared_session_overlap": 0,
+                    }
+            if known_basis is not None:
+                proj = project_out_basis(embeddings, known_basis)
+                labels = shared_clusters(proj, groups, cutoff=0.65)
+                clustering_method = "known_svd4_shared"
+            else:
+                labels = shared_clusters(embeddings, groups)
+                clustering_method = "shared_neighbors"
+        elif modality == "audio" and shared:
             from .train_calls import session
 
             groups = [session(rows[i]) for i in selected]
@@ -176,6 +246,10 @@ def main(*, shared=False, production=False):
             groups = [rows[i]["group_id"] for i in selected]
             labels = density_clusters(embeddings)
             clustering_method = "hdbscan_density"
+        if modality == "audio":
+            audio_method = clustering_method
+        else:
+            visual_method = clustering_method
         points = []
         for position, index in enumerate(selected):
             row = metadata[int(data["indices"][index])]
@@ -266,6 +340,7 @@ def main(*, shared=False, production=False):
                 "pair_precision": pstats["precision"],
                 "pair_recall": pstats["recall"],
                 "scope": "Predicted unknown samples, grouped without reference labels; purity uses held-out annotations.",
+                **svd_info,
             }
         )
         if modality == "audio":
@@ -293,13 +368,14 @@ def main(*, shared=False, production=False):
     elif shared:
         path = MODELS / "discovery_experiment" / "shared_neighbors.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-    if shared or production:
-        report["audio_clustering"] = "shared_neighbors"
+    if audio_method is not None:
+        report["audio_clustering"] = audio_method
     if production:
         from .config import PRODUCTION_AUDIO
 
         report["audio_policy"] = PRODUCTION_AUDIO
-        report["visual_clustering"] = "empty_svd4_union_knn_k5_c055"
+        if visual_method is not None:
+            report["visual_clustering"] = visual_method
     path.write_text(json.dumps(report, indent=2))
     print("Discovery:", json.dumps(metrics), flush=True)
 

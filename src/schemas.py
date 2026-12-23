@@ -59,6 +59,7 @@ class ModalityEvidence(BaseModel):
     novelty_score: float = Field(ge=0, le=1)
     noise_score: float = Field(ge=0, le=1)
     quality: float = Field(ge=0, le=1)
+    decision_margin: float | None = Field(default=None, ge=0, le=1)
     segments: list[Segment] = Field(default_factory=list)
     regions: list[ImageRegion] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)

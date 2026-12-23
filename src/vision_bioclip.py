@@ -285,6 +285,40 @@ def mahalanobis_min_distance(x: np.ndarray, means: np.ndarray, prec: np.ndarray)
     return np.sqrt(d2.min(axis=1)).astype(np.float32)
 
 
+def knn_cosine_distance(query: np.ndarray, reference: np.ndarray, k: int = 3) -> np.ndarray:
+    """Mean cosine distance from each query unit vector to its k nearest reference exemplars."""
+    q = unit_vectors(query)
+    ref = unit_vectors(np.asarray(reference, dtype=np.float32))
+    sim = q @ ref.T
+    kk = max(1, min(int(k), ref.shape[0]))
+    part = np.partition(sim, -kk, axis=1)[:, -kk:]
+    return np.clip(1.0 - part.mean(axis=1), 0.0, 2.0).astype(np.float32)
+
+
+def eb_class_zscore(
+    values: np.ndarray,
+    pred_cls: np.ndarray,
+    stats: dict[str, Any],
+    signal_name: str,
+    prior_m: float = 5.0,
+) -> np.ndarray:
+    """Empirical-Bayes per-class z-normalization using out-of-fold training stats (zero source metadata)."""
+    g_mu, g_sd = stats["global"][signal_name]
+    if prior_m >= 1e9:
+        return ((values - g_mu) / g_sd).astype(np.float32)
+    by_c = stats["by_class"][signal_name]
+    out = np.empty(len(values), dtype=np.float64)
+    for c_id, info in enumerate(by_c):
+        m = pred_cls == c_id
+        if not m.any():
+            continue
+        n = info["n"]
+        mu_c = (n * info["mean"] + prior_m * g_mu) / (n + prior_m)
+        sd_c = float(np.sqrt((n * info["var"] + prior_m * (g_sd**2)) / (n + prior_m)))
+        out[m] = (values[m] - mu_c) / max(sd_c, 1e-6)
+    return out.astype(np.float32)
+
+
 def score_bioclip2_bundle(
     bundle: dict[str, Any],
     full_emb: np.ndarray,
@@ -313,22 +347,44 @@ def score_bioclip2_bundle(
     md_conf = np.asarray(md_animal_conf, dtype=np.float32)
     noise_score = (alpha_n * p_empty + (1.0 - alpha_n) * (1.0 - md_conf)).astype(np.float32)
 
-    # Validation-selected open-set scorer: cos_energy_zs
-    prototypes = bundle["prototypes"]
-    cos_dist = np.clip(1.0 - (fused @ prototypes.T).max(axis=1), 0.0, 1.0)
-    energy_t1 = -logsumexp(logits, axis=1)
-    maha = mahalanobis_min_distance(fused, bundle["maha_means"], bundle["maha_prec"])
-    zs_known_sim = (u_crop @ bundle["known_text"].T).max(axis=1)
-    zs_gen_sim = (u_crop @ bundle["generic_wildlife_text"].T).max(axis=1)
-    zs_gap = (zs_gen_sim - zs_known_sim).astype(np.float32)
+    method = cal.get("novelty_method", "cos_energy_zs")
+    if method == "eb_knn_hybrid":
+        pred_cls = probs.argmax(axis=1)
+        k = int(cal.get("knn_k", 3))
+        signals = {
+            "knn3_crop": knn_cosine_distance(u_crop, bundle["ref_crop"], k=k),
+            "knn3_fused": knn_cosine_distance(fused, bundle["ref_fused"], k=k),
+            "energy": -logsumexp(logits, axis=1).astype(np.float32),
+            "zs_pred_dist": (1.0 - np.sum(u_crop * bundle["known_text"][pred_cls], axis=1)).astype(
+                np.float32
+            ),
+        }
+        weights = cal["weights"]
+        prior_m = float(cal.get("prior_m", 5.0))
+        oof_stats = bundle["oof_class_stats"]
+        raw = np.zeros(len(probs), dtype=np.float64)
+        for sname, weight in weights.items():
+            if weight != 0:
+                raw += float(weight) * eb_class_zscore(
+                    signals[sname], pred_cls, oof_stats, sname, prior_m=prior_m
+                )
+    else:
+        # Legacy cos_energy_zs scorer preserved for backward compatibility
+        prototypes = bundle["prototypes"]
+        cos_dist = np.clip(1.0 - (fused @ prototypes.T).max(axis=1), 0.0, 1.0)
+        energy_t1 = -logsumexp(logits, axis=1)
+        maha = mahalanobis_min_distance(fused, bundle["maha_means"], bundle["maha_prec"])
+        zs_known_sim = (u_crop @ bundle["known_text"].T).max(axis=1)
+        zs_gen_sim = (u_crop @ bundle["generic_wildlife_text"].T).max(axis=1)
+        zs_gap = (zs_gen_sim - zs_known_sim).astype(np.float32)
 
-    z = cal["zscore_stats"]
-    raw = (
-        0.35 * ((cos_dist - z["cos_dist"][0]) / z["cos_dist"][1])
-        + 0.35 * ((energy_t1 - z["energy_t1"][0]) / z["energy_t1"][1])
-        + 0.15 * ((maha - z["mahalanobis"][0]) / z["mahalanobis"][1])
-        + 0.15 * ((zs_gap - z["zs_gap"][0]) / z["zs_gap"][1])
-    )
+        z = cal["zscore_stats"]
+        raw = (
+            0.35 * ((cos_dist - z["cos_dist"][0]) / z["cos_dist"][1])
+            + 0.35 * ((energy_t1 - z["energy_t1"][0]) / z["energy_t1"][1])
+            + 0.15 * ((maha - z["mahalanobis"][0]) / z["mahalanobis"][1])
+            + 0.15 * ((zs_gap - z["zs_gap"][0]) / z["zs_gap"][1])
+        )
     novelty = np.clip(
         (raw - cal["novelty_low"]) / max(1e-6, cal["novelty_high"] - cal["novelty_low"]),
         0.0,
