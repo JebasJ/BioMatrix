@@ -6,21 +6,19 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
-from pathlib import Path
 from threading import Lock
 
 import numpy as np
 from scipy.special import expit
 
 from .birdnet_features import BIRDNET_ALIASES
+from .config import EXT_MODELS as BASE
 from .config import MODELS, ROOT
 from .schemas import GlobalMatch
 
-BASE = Path(os.getenv("BIOMATRIX_EXT_MODELS") or "/mnt/hdd2/BioMatrix/models")
-
 
 def model_path(subpath):
-    """Use an explicit external root, then a local artifact, then the desktop root."""
+    """Use an explicit external model directory or the repository's models directory."""
     if os.getenv("BIOMATRIX_EXT_MODELS"):
         return BASE / subpath
     local = MODELS / subpath

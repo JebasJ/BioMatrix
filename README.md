@@ -9,9 +9,9 @@ BioMatrix identifies wildlife in recordings and camera-trap images, then flags u
 Ooty Hacks 2026 · Mission 02 (Beyond the Canopy) + The Ghost Population bonus<br>
 Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
-[![Hugging Face Models](https://img.shields.io/badge/Hugging_Face-BioMatrix--models-FFD21E?style=flat-square&logo=huggingface&logoColor=000)](https://huggingface.co/whale2186/BioMatrix-models)
+[![Live Demo on Modal](https://img.shields.io/badge/Live_Demo-Modal-22C55E?style=flat-square&logo=modal&logoColor=fff)](https://whale2186--biomatrix-web.us-east.modal.run) [![Hugging Face Models](https://img.shields.io/badge/Hugging_Face-BioMatrix--models-FFD21E?style=flat-square&logo=huggingface&logoColor=000)](https://huggingface.co/whale2186/BioMatrix-models)
 
-[Results](#results) · [Run locally](#run-locally) · [Models](https://huggingface.co/whale2186/BioMatrix-models) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
+[Live Demo](https://whale2186--biomatrix-web.us-east.modal.run) · [Results](#results) · [Run locally](#run-locally) · [Models](https://huggingface.co/whale2186/BioMatrix-models) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
 
 ## Demo video
 

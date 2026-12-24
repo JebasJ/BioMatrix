@@ -4,11 +4,12 @@ import json
 import os
 from pathlib import Path
 
+from .config import ROOT
 from .evaluate import clip, pairs
 from .inference import WildlifeModels
 from .schemas import ModalityEvidence
 
-OUT = Path(os.getenv("BIOMATRIX_BASE", "/mnt/hdd2/BioMatrix")) / "experiments/fusion_v2"
+OUT = Path(os.getenv("BIOMATRIX_BASE") or ROOT) / "experiments/fusion_v2"
 
 
 def replay(split):

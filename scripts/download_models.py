@@ -42,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dest", type=Path, default=ROOT / "models")
     parser.add_argument("--hf-repo", default=DEFAULT_REPO)
+    parser.add_argument("--revision", help="Optional revision of the team-trained model repository")
     parser.add_argument("--include-lora", action="store_true")
     parser.add_argument("--include-upstream", action="store_true")
     parser.add_argument("--include-animalclap", action="store_true")
@@ -62,7 +63,7 @@ def main():
         return
     from huggingface_hub import snapshot_download
     dest.mkdir(parents=True, exist_ok=True)
-    snapshot_download(repo_id=args.hf_repo, local_dir=dest, allow_patterns=["*"], ignore_patterns=None if args.include_lora else ["adaption_lora_v2/*"])
+    snapshot_download(repo_id=args.hf_repo, revision=args.revision, local_dir=dest, allow_patterns=["*"], ignore_patterns=None if args.include_lora else ["adaption_lora_v2/*"])
     verify_checksums(dest, args.include_lora)
     if args.include_upstream:
         perch = dest / "perch_v2"

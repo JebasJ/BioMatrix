@@ -22,7 +22,10 @@ def distance_km(lat1, lon1, lat2, lon2):
 @lru_cache(maxsize=1)
 def occurrence_index():
     results = defaultdict(list)
-    with (DATA / "GBIF/occurrences.csv").open(newline="") as handle:
+    source = DATA / "GBIF/occurrences.csv"
+    if not source.exists():
+        return results
+    with source.open(newline="") as handle:
         for row in csv.DictReader(handle):
             lat, lon = (
                 as_float(row["decimalLatitude"]),
@@ -42,7 +45,10 @@ def occurrence_index():
 
 @lru_cache(maxsize=1)
 def weather_index():
-    with (DATA / "Weather/western_ghats_weather.csv").open(newline="") as handle:
+    source = DATA / "Weather/western_ghats_weather.csv"
+    if not source.exists():
+        return {}
+    with source.open(newline="") as handle:
         return {row["time"]: row for row in csv.DictReader(handle)}
 
 
@@ -114,11 +120,12 @@ def overview():
     # Regional acoustic detection richness per day; this is a descriptive association, not an abundance proxy.
     daily = defaultdict(set)
     source_path = DATA / "Western_Ghats/collected_annotations.csv"
-    with source_path.open(newline="") as handle:
-        for row in csv.DictReader(handle):
-            raw = row["Filename"].split("_")[-2]
-            day = raw[:4] + "-" + raw[4:6] + "-" + raw[6:8]
-            daily[day].add(row["Species eBird Code"])
+    if source_path.exists():
+        with source_path.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                raw = row["Filename"].split("_")[-2]
+                day = raw[:4] + "-" + raw[4:6] + "-" + raw[6:8]
+                daily[day].add(row["Species eBird Code"])
     matched = [
         (len(species), weather_index()[day])
         for day, species in daily.items()

@@ -10,8 +10,8 @@ from typing import Annotated
 
 import numpy as np
 import soundfile as sf
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -60,12 +60,15 @@ def discovery_path(shared=False):
 
 
 @lru_cache(maxsize=1)
-def catalog():
-    return {item.id: item for item in load_manifest()}
+def manifest_map():
+    try:
+        return {item.id: item for item in load_manifest()}
+    except FileNotFoundError:
+        return {}
 
 
 def get_sample(identifier, modality=None):
-    item = catalog().get(identifier)
+    item = manifest_map().get(identifier)
     if item is None or (modality and item.modality != modality):
         raise HTTPException(404, "Observation not found")
     return item
@@ -108,6 +111,35 @@ def preview_signal(samples, window_start=0):
 @app.get("/")
 def index():
     return FileResponse(DASHBOARD / "index.html")
+
+
+@app.middleware("http")
+async def serve_frontend_dist(request: Request, call_next):
+    if os.getenv("BIOMATRIX_SERVE_FRONTEND_DIST") != "1" or request.method not in ("GET", "HEAD"):
+        return await call_next(request)
+
+    path = request.scope["path"]
+    parts = path.lstrip("/").split("/")
+    if parts[0] in {"api", "static", "docs", "openapi.json", "redoc"}:
+        return await call_next(request)
+
+    dist = (ROOT / "frontend/dist").resolve()
+    index_file = dist / "index.html"
+    if not index_file.is_file():
+        return await call_next(request)
+    if ".." in parts or "\\" in path or "\x00" in path:
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+
+    try:
+        requested = dist.joinpath(*parts).resolve()
+        if requested.is_relative_to(dist):
+            if requested.is_file():
+                return FileResponse(requested)
+            if not Path(path).suffix and index_file.resolve().is_relative_to(dist):
+                return FileResponse(index_file)
+    except (OSError, RuntimeError):
+        pass
+    return JSONResponse({"detail": "Not Found"}, status_code=404)
 
 
 @app.get("/api/health")
@@ -193,7 +225,7 @@ def summary():
 def samples(modality: str | None = None, kind: str | None = None, limit: int = 24):
     pool = [
         item
-        for item in catalog().values()
+        for item in manifest_map().values()
         if item.split == "test"
         and (not modality or item.modality == modality)
         and (not kind or item.kind == kind)

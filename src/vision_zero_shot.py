@@ -12,11 +12,11 @@ import numpy as np
 
 from .config import MODELS, ROOT, vision_metrics_path
 
-BASE = Path(os.getenv("BIOMATRIX_BASE") or "/mnt/hdd2/BioMatrix")
+BASE = Path(os.getenv("BIOMATRIX_BASE") or ROOT)
 _local_index = MODELS / "bioclip2_zero_shot"
 INDEX = Path(os.environ["BIOMATRIX_ZERO_SHOT_DIR"]) if os.getenv("BIOMATRIX_ZERO_SHOT_DIR") else (
     _local_index if (_local_index / "atlas_text_manifest.json").is_file()
-    else Path("/mnt/hdd2/BioMatrix/models/bioclip2_zero_shot")
+    else BASE / "models/bioclip2_zero_shot"
 )
 TEMPLATES = [
     "a wildlife photograph of {common_name} ({scientific_name})",

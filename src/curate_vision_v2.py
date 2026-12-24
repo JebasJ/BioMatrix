@@ -16,9 +16,11 @@ import requests
 from PIL import Image, ImageOps
 from scipy.fft import dctn
 
+from .config import ROOT
+
 _local = threading.local()
 
-BASE = Path(os.getenv("BIOMATRIX_BASE", "/mnt/hdd2/BioMatrix"))
+BASE = Path(os.getenv("BIOMATRIX_BASE") or ROOT)
 DATA = BASE / "datasets/vision_v2"
 EXP = BASE / "experiments/vision_v2"
 SPECIES = [
