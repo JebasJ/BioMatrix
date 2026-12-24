@@ -26,11 +26,22 @@ from .config import (
     vision_metrics_path,
     vision_version,
 )
+from .context_checks import WEATHER_BOUNDS
 from .ecology import overview
 from .features import decode_audio, open_image, spectrogram
 from .inference import get_models
-from .investigation import investigate
+from .investigation import investigate, sensor_report
+from .multi_evidence import (
+    MAX_MULTI_FILES,
+    FileEvidence,
+    build_multi_summary,
+    counted,
+    file_breakdown,
+    known_species_conflict,
+    pool_modality_evidence,
+)
 from .prepare import load_manifest
+from .schemas import Modality, ModalityEvidence
 
 app = FastAPI(title="Beyond the Canopy", version="0.1.0")
 app.mount("/static", StaticFiles(directory=DASHBOARD), name="static")
@@ -253,6 +264,32 @@ async def save_upload(file: UploadFile, directory: Path, stem: str):
     return path
 
 
+def _parse_context_weather(raw: str | None) -> dict | None:
+    if raw is None:
+        return None
+    try:
+        payload = json.loads(raw)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(422, "context_weather must be a JSON object") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(422, "context_weather must be a JSON object")
+
+    weather = {}
+    for field, (minimum, maximum) in WEATHER_BOUNDS.items():
+        value = payload.get(field)
+        if value is None:
+            continue
+        if type(value) not in (float, int) or not minimum <= value <= maximum:
+            raise HTTPException(422, f"Invalid context_weather {field}")
+        weather[field] = value
+    if not weather:
+        return None
+    source = payload.get("source")
+    if isinstance(source, str) and source.strip():
+        weather["source"] = " ".join(source.split())[:80]
+    return weather
+
+
 @app.post("/api/analyze")
 async def analyze(
     audio: Annotated[UploadFile | None, File()] = None,
@@ -262,6 +299,7 @@ async def analyze(
     latitude: Annotated[float | None, Form()] = None,
     longitude: Annotated[float | None, Form()] = None,
     timestamp: Annotated[str | None, Form()] = None,
+    context_weather: Annotated[str | None, Form()] = None,
     use_pretrained_global: Annotated[bool, Form()] = True,
     use_adaption: Annotated[bool, Form()] = True,
     sensitivity: Annotated[bool, Form()] = False,
@@ -274,6 +312,7 @@ async def analyze(
         raise HTTPException(422, "Invalid longitude")
     if audio and audio_sample or image and image_sample:
         raise HTTPException(400, "Choose one source per modality")
+    weather = _parse_context_weather(context_weather)
     try:
         models = await run_in_threadpool(get_models)
         evidence = []
@@ -310,7 +349,9 @@ async def analyze(
             if latitude is None and longitude is None:
                 latitude, longitude = item.latitude, item.longitude
             timestamp = timestamp or item.timestamp
-        prediction, review = investigate(evidence, latitude, longitude, timestamp, models=models)
+        prediction, review = investigate(
+            evidence, latitude, longitude, timestamp, models=models, weather=weather,
+        )
         if signal is not None:
             start = review["sensors"][0]["inspect_window"]["start"]
             visualization = await run_in_threadpool(preview_signal, signal, start)
@@ -331,6 +372,137 @@ async def analyze(
             "samples": [item.model_dump(exclude={"path"}) for item in selected],
             "simulated_pair": len(selected) > 1,
             "audio_limit_seconds": 60,
+        }
+    except HTTPException:
+        raise
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise HTTPException(
+            422,
+            f"Unable to process observation ({type(exc).__name__}). Check the file format and model setup.",
+        ) from exc
+
+
+@app.post("/api/analyze/multi")
+async def analyze_multi(
+    audios: Annotated[list[UploadFile], File(default_factory=list)],
+    images: Annotated[list[UploadFile], File(default_factory=list)],
+    latitude: Annotated[float | None, Form()] = None,
+    longitude: Annotated[float | None, Form()] = None,
+    timestamp: Annotated[str | None, Form()] = None,
+    context_weather: Annotated[str | None, Form()] = None,
+    use_pretrained_global: Annotated[bool, Form()] = True,
+    use_adaption: Annotated[bool, Form()] = True,
+):
+    file_count = len(audios) + len(images)
+    if not file_count:
+        raise HTTPException(400, "Choose at least one audio recording or image")
+    if file_count > MAX_MULTI_FILES:
+        raise HTTPException(400, f"Combine up to {MAX_MULTI_FILES} files per observation")
+    if latitude is not None and not -90 <= latitude <= 90:
+        raise HTTPException(422, "Invalid latitude")
+    if longitude is not None and not -180 <= longitude <= 180:
+        raise HTTPException(422, "Invalid longitude")
+
+    uploads: dict[Modality, list[UploadFile]] = {"audio": audios, "image": images}
+    pooled: list[ModalityEvidence] = []
+    per_file: list[FileEvidence] = []
+    within_conflicts: dict[Modality, bool] = {}
+    pooling_notes: dict[Modality, str] = {}
+    audio_preview: tuple[ModalityEvidence, np.ndarray] | None = None
+    weather = _parse_context_weather(context_weather)
+    try:
+        models = await run_in_threadpool(get_models)
+        with TemporaryDirectory(prefix="canopy-encounter-") as tmp:
+            temp = Path(tmp)
+            for modality, files in uploads.items():
+                if not files:
+                    continue
+                labeled_items = []
+                for index, file in enumerate(files):
+                    path = await save_upload(file, temp, f"{modality}-{index}")
+                    if modality == "audio":
+                        signal = await run_in_threadpool(
+                            decode_audio, path, max_seconds=60, sample_rate_target=32000,
+                            local_only=True,
+                        )
+                        item = await run_in_threadpool(
+                            models.analyze_audio, signal, 32000,
+                            use_pretrained_global=use_pretrained_global,
+                        )
+                        if audio_preview is None or (
+                            item.classification != "noise"
+                            and (audio_preview[0].classification == "noise"
+                                 or item.quality > audio_preview[0].quality)
+                        ):
+                            audio_preview = (item, signal)
+                    else:
+                        picture = await run_in_threadpool(open_image, path)
+                        picture.thumbnail((1600, 1600))
+                        item = await run_in_threadpool(
+                            models.analyze_image, picture, use_pretrained_global=use_pretrained_global,
+                        )
+                    path.unlink()
+                    labeled_items.append((file.filename or path.name, item))
+                evidence, weights, conflict, note = pool_modality_evidence(modality, labeled_items)
+                pooled.append(evidence)
+                within_conflicts[modality] = conflict
+                pooling_notes[modality] = note or f"Pooled species scores from {counted(len(files), 'uploaded file')}."
+                per_file.extend(
+                    file_breakdown(filename, item, weights[index])
+                    for index, (filename, item) in enumerate(labeled_items)
+                )
+
+        prediction, review = await run_in_threadpool(
+            investigate, pooled, latitude, longitude, timestamp, models=models, weather=weather,
+        )
+        # The single/paired fusion gate can favor a strong image over weaker audio.
+        # In an encounter, disjoint credible known evidence still needs review.
+        cross_conflict = prediction.conflict or known_species_conflict(pooled)
+        summary = build_multi_summary(
+            per_file, within_conflicts, cross_conflict,
+            sum(item["excluded_as_noise"] for item in per_file),
+        )
+        if summary["agreement_status"] == "conflict":
+            prediction.classification = "ambiguous"
+            prediction.conflict = True
+            prediction.confidence_cap = 0.45
+            prediction.confidence = min(prediction.confidence, prediction.confidence_cap)
+            prediction.explanation = summary["agreement_note"]
+            review["reason"] = summary["agreement_note"]
+            review["next_check"] = "Review the files individually and verify they came from the same encounter."
+            terms = review["priority_terms"]
+            terms["conflict"] = 0.12
+            prediction.investigation_priority = min(1.0, sum(terms.values()))
+            for replay in review["single_sensor_replays"]:
+                replay["decision_changed"] = replay["classification"] != prediction.classification
+        for sensor in review["sensors"]:
+            sensor["decision_evidence"] = pooling_notes[sensor["modality"]]
+            sensor["calibration"] = None
+
+        visualization = None
+        if audio_preview is not None:
+            audio_item, representative = audio_preview
+            window = sensor_report(audio_item, None).get("inspect_window")
+            start = window["start"] if window else 0
+            visualization = await run_in_threadpool(preview_signal, representative, start)
+        if use_adaption:
+            prediction = await run_in_threadpool(adaption_explain, prediction)
+            if prediction.conflict and review["reason"] not in prediction.explanation:
+                prediction.explanation += " " + review["reason"]
+        caveat = (
+            f"Pooled from {counted(len(images), 'image')} and {counted(len(audios), 'audio clip')} into a "
+            "multi-evidence summary; verify individual files for consistency."
+        )
+        prediction.explanation += " " + caveat
+        review["limitations"].append(caveat)
+        return {
+            "prediction": prediction.model_dump(),
+            "investigation": review,
+            "visualization": visualization,
+            "samples": [],
+            "simulated_pair": False,
+            "audio_limit_seconds": 60,
+            "multi_evidence": summary,
         }
     except HTTPException:
         raise

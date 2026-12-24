@@ -33,6 +33,15 @@ interface Sensor extends Scores {
   modality: Modality;
   regions?: { box: number[]; confidence: number }[];
 }
+export interface ContextCheck {
+  id: string;
+  label: string;
+  status: 'supported' | 'caution' | 'unknown';
+  summary: string;
+  detail: string | null;
+  source: string;
+}
+
 export interface Analysis {
   prediction: Scores & {
     conflict?: boolean;
@@ -47,6 +56,7 @@ export interface Analysis {
     reason: string;
     next_check: string;
     limitations: string[];
+    context_checks?: ContextCheck[];
     geography?: {
       leader_without_location?: string;
       leader_changed?: boolean;

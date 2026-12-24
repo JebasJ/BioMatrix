@@ -18,28 +18,34 @@ interface Counts { results: { count: number; taxon: Taxon }[] }
 const cache = new Map<string, { expires: number; value: unknown }>();
 const refresh = 15 * 60_000;
 
-function useSource<T>(url: string) {
+function useSource<T>(url?: string, timeout = 12000) {
   const [result, setResult] = useState<{ url: string; value: T | null }>();
   useEffect(() => {
+    if (!url) return;
+    const source = url;
     let controller: AbortController;
     let timer: number;
     async function load() {
-      const cached = cache.get(url);
+      if (!navigator.onLine) {
+        setResult({ url: source, value: null });
+        return;
+      }
+      const cached = cache.get(source);
       if (cached && cached.expires > Date.now()) {
-        setResult({ url, value: cached.value as T });
+        setResult({ url: source, value: cached.value as T });
         timer = window.setTimeout(load, cached.expires - Date.now() + 1);
         return;
       }
       controller = new AbortController();
       const signal = controller.signal;
-      const value = await fetchJSON<T>(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) }).catch(() => null);
+      const value = await fetchJSON<T>(source, { signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]) }).catch(() => null);
       if (signal.aborted) return;
       if (value) {
-        cache.delete(url);
+        cache.delete(source);
         if (cache.size >= 48) cache.delete(cache.keys().next().value!);
-        cache.set(url, { value, expires: Date.now() + refresh });
+        cache.set(source, { value, expires: Date.now() + refresh });
       }
-      setResult({ url, value });
+      setResult({ url: source, value });
       timer = window.setTimeout(load, value ? refresh : 60000);
     }
     function restart() {
@@ -54,15 +60,47 @@ function useSource<T>(url: string) {
       controller?.abort();
       clearTimeout(timer);
     };
-  }, [url]);
-  return result?.url === url ? result.value : undefined;
+  }, [url, timeout]);
+  return result && result.url === url ? result.value : undefined;
 }
 
-export function usePulse([longitude, latitude]: Coordinates) {
+function weatherURL([longitude, latitude]: Coordinates) {
+  const lat = Number(latitude.toFixed(4));
+  const lon = Number(longitude.toFixed(4));
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,is_day,surface_pressure&daily=sunrise,sunset,uv_index_max&timezone=auto&forecast_days=1`;
+}
+
+export function useSiteWeather(coords?: Coordinates) {
+  return useSource<Weather>(coords ? weatherURL(coords) : undefined, 5000);
+}
+
+export function weatherTelemetry(weather: Weather) {
+  return {
+    source: 'Open-Meteo current conditions' as const,
+    temperature_c: weather.current.temperature_2m,
+    humidity_pct: weather.current.relative_humidity_2m,
+    wind_speed_kmh: weather.current.wind_speed_10m,
+    precipitation_mm: weather.current.precipitation,
+    cloud_cover_pct: weather.current.cloud_cover,
+    rain_mm: weather.current.rain,
+    surface_pressure_hpa: weather.current.surface_pressure,
+    uv_index_max: weather.daily.uv_index_max[0],
+    elevation_m: weather.elevation,
+  };
+}
+
+export function cachedContextWeather(coords: Coordinates) {
+  if (!navigator.onLine) return;
+  const cached = cache.get(weatherURL(coords));
+  if (cached && cached.expires > Date.now()) return weatherTelemetry(cached.value as Weather);
+}
+
+export function usePulse(coords: Coordinates) {
+  const [longitude, latitude] = coords;
   const lat = Number(latitude.toFixed(4));
   const lon = Number(longitude.toFixed(4));
   const location = `latitude=${lat}&longitude=${lon}`;
-  const weather = useSource<Weather>(`https://api.open-meteo.com/v1/forecast?${location}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,is_day,surface_pressure&daily=sunrise,sunset,uv_index_max&timezone=auto&forecast_days=1`);
+  const weather = useSiteWeather(coords);
   const place = useSource<Place>(`https://api.bigdatacloud.net/data/reverse-geocode-client?${location}&localityLanguage=en`);
   const month = Number(weather?.current.time.slice(5, 7)) || new Date().getMonth() + 1;
   const counts = useSource<Counts>(`https://api.inaturalist.org/v1/observations/species_counts?lat=${lat}&lng=${lon}&radius=50&month=${month}&iconic_taxa=Aves,Mammalia,Reptilia,Amphibia&per_page=8&verifiable=true`);

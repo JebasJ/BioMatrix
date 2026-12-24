@@ -342,7 +342,7 @@ function App() {
         {mode === 'Unknown' ? <UnknownSheet /> : <GhostSheet />}
       </div>
     </section>}
-    {dragging && <div className="drop-scrim"><span className="glass"><LocateFixed size={19} /> Drop audio or an image to analyze</span></div>}
+    {dragging && <div className="drop-scrim"><span className="glass"><LocateFixed size={19} /> Drop audio or images to analyze</span></div>}
   </main>;
 }
 

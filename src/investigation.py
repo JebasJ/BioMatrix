@@ -4,6 +4,7 @@ from collections import Counter
 
 from .confidence import calibrated_lead
 from .config import PRODUCTION_AUDIO
+from .context_checks import evaluate_context_checks
 from .fusion import GATE, decisive, fuse
 
 
@@ -158,7 +159,7 @@ def decision(prediction, trace):
     )
 
 
-def investigate(evidence, latitude=None, longitude=None, timestamp=None, *, models=None):
+def investigate(evidence, latitude=None, longitude=None, timestamp=None, *, models=None, weather=None):
     trace = {}
     prediction = fuse(evidence, latitude, longitude, timestamp, trace=trace)
     reason, follow_up = decision(prediction, trace)
@@ -230,5 +231,6 @@ def investigate(evidence, latitude=None, longitude=None, timestamp=None, *, mode
         "image_ranking_preferred": trace["image_ranked"],
         "single_sensor_replays": alternatives,
         "geography": geographic,
+        "context_checks": evaluate_context_checks(prediction, latitude, longitude, timestamp, weather=weather),
         "priority_terms": trace["priority_terms"],
     }
