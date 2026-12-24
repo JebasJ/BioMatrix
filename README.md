@@ -13,6 +13,9 @@ Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
 [Live Demo](https://whale2186--biomatrix-web.us-east.modal.run) · [Results](#results) · [Run locally](#run-locally) · [Models](https://huggingface.co/whale2186/BioMatrix-models) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
 
+> **Live demo:** [https://whale2186--biomatrix-web.us-east.modal.run](https://whale2186--biomatrix-web.us-east.modal.run)<br>
+> Hosted on Modal (scale-to-zero; first visit after idle takes ~10–15s to wake).
+
 ## Demo video
 
 <video src="https://github.com/user-attachments/assets/3a61de11-c559-4481-86ff-d7eb1ae463d8" controls width="720"></video>
