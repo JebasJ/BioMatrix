@@ -22,7 +22,7 @@ Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
 ## Demo video
 
-<video src="https://github.com/user-attachments/assets/759a5416-1ac4-4b12-8956-4ff7f1a7ce96" controls width="720"></video>
+<video src="https://github.com/user-attachments/assets/3a61de11-c559-4481-86ff-d7eb1ae463d8" controls width="720"></video>
 
 ## Two-stage open-set triage
 
