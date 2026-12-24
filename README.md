@@ -11,6 +11,12 @@ Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
 [Results](#results) · [Run locally](#run-locally) · [Models (Hugging Face)](https://huggingface.co/whale2186/BioMatrix-models) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
 
+## Demo video
+
+<video src="https://github.com/user-attachments/assets/3a61de11-c559-4481-86ff-d7eb1ae463d8" controls width="720"></video>
+
+
+
 ## Field views
 
 | Field observations | Species and survey evidence |
@@ -20,9 +26,7 @@ Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 | [![Shared SVD4 review queue and spectrogram](docs/screenshots/05-unknown-discovery.jpg)](docs/screenshots/05-unknown-discovery.jpg) <br> Listen to a representative call from a cluster. | [![Ghost Population occupancy chart and CAL field plan](docs/screenshots/06-ghost-population.jpg)](docs/screenshots/06-ghost-population.jpg) <br> Compare survey waves and inspect the 15-site CAL plan. |
 | [![Two Indian Peafowl photos fused as Known / Agree](docs/screenshots/07-combine-evidence.jpg)](docs/screenshots/07-combine-evidence.jpg) <br> Two peafowl photos agree at 91.43% confidence (50% weight each). | [![Peafowl and Tiger conflict deferred without forcing a winner](docs/screenshots/08-combine-conflict.jpg)](docs/screenshots/08-combine-conflict.jpg) <br> Peafowl (87%) and tiger (86%) conflict and defer for review. |
 
-## Demo video
 
-<video src="https://github.com/user-attachments/assets/3a61de11-c559-4481-86ff-d7eb1ae463d8" controls width="720"></video>
 
 
 
