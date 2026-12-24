@@ -59,12 +59,36 @@ def discovery_path(shared=False):
     return MODELS / "discovery_experiment" / name if shared else MODELS / name
 
 
+def media_root():
+    value = os.getenv("BIOMATRIX_MEDIA_ROOT", "").strip()
+    return Path(value) if value else None
+
+
+def _manifest_source():
+    local = PROCESSED / "manifest.jsonl"
+    if local.is_file():
+        return ROOT, local
+    mr = media_root()
+    if mr and (mr / "manifest.jsonl").is_file():
+        return mr, mr / "manifest.jsonl"
+    return None
+
+
 @lru_cache(maxsize=1)
 def manifest_map():
-    try:
-        return {item.id: item for item in load_manifest()}
-    except FileNotFoundError:
-        return {}
+    source = _manifest_source()
+    return {item.id: item for item in load_manifest(source[1])} if source else {}
+
+
+def sample_path(item):
+    source = _manifest_source()
+    if source is None or not item.path or Path(item.path).is_absolute():
+        raise HTTPException(404, "Observation media not found")
+    base = source[0].resolve()
+    path = (base / item.path).resolve()
+    if not path.is_relative_to(base) or not path.is_file():
+        raise HTTPException(404, "Observation media not found")
+    return path
 
 
 def get_sample(identifier, modality=None):
@@ -76,7 +100,7 @@ def get_sample(identifier, modality=None):
 
 def sample_audio(item):
     samples = decode_audio(
-        ROOT / item.path,
+        sample_path(item),
         max_seconds=item.offset + WINDOW_SECONDS + 1,
         sample_rate_target=32000,
     )
@@ -256,7 +280,7 @@ def sample(identifier: str):
 def media(identifier: str):
     item = get_sample(identifier)
     if item.modality == "image":
-        return FileResponse(ROOT / item.path, media_type="image/jpeg")
+        return FileResponse(sample_path(item), media_type="image/jpeg")
     buffer = BytesIO()
     sf.write(buffer, sample_audio(item), 32000, format="WAV")
     buffer.seek(0)
@@ -370,7 +394,7 @@ async def analyze(
                 if image_sample:
                     item = get_sample(image_sample, "image")
                     selected.append(item)
-                    image_path = ROOT / item.path
+                    image_path = sample_path(item)
                 else:
                     image_path = await save_upload(image, temp, "image")
                 picture = await run_in_threadpool(open_image, image_path)

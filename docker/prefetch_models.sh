@@ -7,7 +7,7 @@ mkdir -p "$models"
 rm -f "$models/.hf-space-models-ready"
 
 python scripts/download_models.py --include-upstream --dest "$models" \
-    --revision 019a416e86a609545a74319e5174e48f6da686f4
+    --revision f1378afdfae98f7dac7d5d14b886d3f4a5f5d26c
 
 runtime_url=https://huggingface.co/whale2186/BioMatrix-runtime/resolve/170ab1ddb9ec8dac7ad863478e1d01d2f60256f7
 runtime=$(mktemp -d "$models/.runtime-download.XXXXXX")

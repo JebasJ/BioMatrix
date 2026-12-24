@@ -1,7 +1,12 @@
 """Exercise Space routing and dataset-free API behavior."""
 
+import json
+
+import numpy as np
 import pytest
+import soundfile as sf
 from fastapi.testclient import TestClient
+from PIL import Image
 from pydantic import ValidationError
 
 from src import api, ecology, prepare
@@ -9,6 +14,7 @@ from src import api, ecology, prepare
 
 @pytest.fixture
 def space(tmp_path, monkeypatch):
+    monkeypatch.delenv("BIOMATRIX_MEDIA_ROOT", raising=False)
     monkeypatch.setattr(api, "ROOT", tmp_path)
     monkeypatch.setattr(api, "PROCESSED", tmp_path / "data/processed")
     monkeypatch.setattr(prepare, "PROCESSED", api.PROCESSED)
@@ -55,6 +61,43 @@ def test_missing_dataset(space):
     assert space.get("/api/sample/unavailable").status_code == 404
     assert space.get("/api/summary").json()["audit"] == {}
     assert space.get("/api/ecology").json()["occurrences"] == 0
+
+
+def test_media_root_fallback(space, tmp_path, monkeypatch):
+    media_root = tmp_path / "external"
+    media_root.mkdir()
+    monkeypatch.setenv("BIOMATRIX_MEDIA_ROOT", str(media_root))
+    Image.new("RGB", (2, 2), "green").save(media_root / "image.jpg")
+    sf.write(media_root / "audio.wav", np.zeros(3200), 32000, subtype="PCM_16")
+    records = [
+        {"id": identifier, "modality": modality, "source": "test", "path": path,
+         "group_id": identifier, "split": "test", "kind": "known"}
+        for identifier, modality, path in (
+            ("image", "image", "image.jpg"),
+            ("audio", "audio", "audio.wav"),
+            ("escape", "image", "../escape.jpg"),
+        )
+    ]
+    (media_root / "manifest.jsonl").write_text(
+        "".join(json.dumps(record) + "\n" for record in records)
+    )
+    (tmp_path / "escape.jpg").write_bytes(b"outside")
+
+    samples = space.get("/api/samples").json()
+    assert {item["id"] for item in samples} >= {"image", "audio"}
+    for identifier in ("image", "audio"):
+        response = space.get(f"/api/sample/{identifier}")
+        assert response.status_code == 200
+        assert "path" not in response.json()
+    image = space.get("/api/media/image")
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/jpeg"
+    assert image.content == (media_root / "image.jpg").read_bytes()
+    audio = space.get("/api/media/audio")
+    assert audio.status_code == 200
+    assert audio.headers["content-type"] == "audio/wav"
+    assert audio.content.startswith(b"RIFF") and audio.content[8:12] == b"WAVE"
+    assert space.get("/api/media/escape").status_code == 404
 
 
 def test_invalid_manifest_still_raises(space):

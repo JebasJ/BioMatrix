@@ -16,10 +16,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 image = modal.Image.from_dockerfile(REPO_ROOT / "Dockerfile", context_dir=REPO_ROOT)
 
 app = modal.App("biomatrix")
+discovery_media = modal.Volume.from_name("biomatrix-discovery-media")
 
 
 @app.function(
     image=image,
+    volumes={"/mnt/discovery_media": discovery_media.with_mount_options(read_only=True)},
+    env={"BIOMATRIX_MEDIA_ROOT": "/mnt/discovery_media"},
     cpu=2.0,
     memory=8192,
     min_containers=0,
