@@ -70,6 +70,10 @@ Top-1 measures the first candidate before the system decides whether to accept i
 
 Start with the [Python environment and model files](docs/usage.md#setup). Weights, survey CSVs and generated reports stay outside Git.
 
+Team-trained artifacts are available on [Hugging Face](https://huggingface.co/whale2186/BioMatrix-models).
+Preview the download with `.venv/bin/python scripts/download_models.py --dry-run`.
+Upstream pretrained weights are fetched separately from their official sources.
+
 ```sh
 # Terminal 1, CPU only
 BIOMATRIX_DEVICE=cpu CUDA_VISIBLE_DEVICES="" .venv/bin/python -m uvicorn src.api:app --host 127.0.0.1 --port 8000

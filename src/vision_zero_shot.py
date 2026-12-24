@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -9,10 +10,14 @@ from zipfile import BadZipFile
 
 import numpy as np
 
-from .config import ROOT, vision_metrics_path
+from .config import MODELS, ROOT, vision_metrics_path
 
-BASE = Path("/mnt/hdd2/BioMatrix")
-INDEX = BASE / "models/bioclip2_zero_shot"
+BASE = Path(os.getenv("BIOMATRIX_BASE") or "/mnt/hdd2/BioMatrix")
+_local_index = MODELS / "bioclip2_zero_shot"
+INDEX = Path(os.environ["BIOMATRIX_ZERO_SHOT_DIR"]) if os.getenv("BIOMATRIX_ZERO_SHOT_DIR") else (
+    _local_index if (_local_index / "atlas_text_manifest.json").is_file()
+    else Path("/mnt/hdd2/BioMatrix/models/bioclip2_zero_shot")
+)
 TEMPLATES = [
     "a wildlife photograph of {common_name} ({scientific_name})",
     "a camera trap photo of {common_name}",

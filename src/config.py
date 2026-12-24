@@ -1,5 +1,6 @@
 """Paths and shared runtime settings."""
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,7 +13,11 @@ WINDOW_SECONDS = 4.0
 SEED = 2026
 PRODUCTION_AUDIO = "clean_hybrid"
 
-VISION_V2 = Path("/mnt/hdd2/BioMatrix/models/bioclip2_v2")
+EXT_MODELS = Path(os.getenv("BIOMATRIX_EXT_MODELS") or "/mnt/hdd2/BioMatrix/models")
+_local_v2 = MODELS / "bioclip2_v2"
+VISION_V2 = Path(os.environ["BIOMATRIX_VISION_V2"]) if os.getenv("BIOMATRIX_VISION_V2") else (
+    _local_v2 if (_local_v2 / "classifier.joblib").is_file() else EXT_MODELS / "bioclip2_v2"
+)
 
 
 def vision_version():

@@ -45,12 +45,12 @@ def label_indices(classes, labels):
 
 
 class PerchEncoder:
-    def __init__(self, classes, device="cpu"):
+    def __init__(self, classes, device="cpu", model_dir=DESTINATION):
         import onnxruntime as ort
 
         for name in FILES:
-            verify(DESTINATION / name)
-        labels = (DESTINATION / "labels.csv").read_text().splitlines()[1:]
+            verify(model_dir / name)
+        labels = (model_dir / "labels.csv").read_text().splitlines()[1:]
         self.indices = label_indices(classes, labels)
         self.other = np.ones(len(labels), bool)
         self.other[self.indices] = False
@@ -67,7 +67,7 @@ class PerchEncoder:
                 0, ("CUDAExecutionProvider", {"use_tf32": 0, "cudnn_conv_algo_search": "HEURISTIC"})
             )
         self.session = ort.InferenceSession(
-            str(DESTINATION / "perch_v2.onnx"), sess_options=options, providers=providers
+            str(model_dir / "perch_v2.onnx"), sess_options=options, providers=providers
         )
         if device == "cuda" and self.session.get_providers()[0] != "CUDAExecutionProvider":
             raise RuntimeError("Unexpected ONNX Runtime CPU fallback")

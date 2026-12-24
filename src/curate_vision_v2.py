@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import io
+import os
 import json
 import random
 import threading
@@ -17,7 +18,7 @@ from scipy.fft import dctn
 
 _local = threading.local()
 
-BASE = Path("/mnt/hdd2/BioMatrix")
+BASE = Path(os.getenv("BIOMATRIX_BASE", "/mnt/hdd2/BioMatrix"))
 DATA = BASE / "datasets/vision_v2"
 EXP = BASE / "experiments/vision_v2"
 SPECIES = [

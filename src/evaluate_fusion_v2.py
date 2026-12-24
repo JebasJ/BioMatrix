@@ -1,13 +1,14 @@
 """Replay fixed simulated pairs with production audio, without writing v1 benchmarks."""
 
 import json
+import os
 from pathlib import Path
 
 from .evaluate import clip, pairs
 from .inference import WildlifeModels
 from .schemas import ModalityEvidence
 
-OUT = Path("/mnt/hdd2/BioMatrix/experiments/fusion_v2")
+OUT = Path(os.getenv("BIOMATRIX_BASE", "/mnt/hdd2/BioMatrix")) / "experiments/fusion_v2"
 
 
 def replay(split):

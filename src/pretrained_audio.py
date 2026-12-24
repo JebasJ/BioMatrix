@@ -16,7 +16,16 @@ from .birdnet_features import BIRDNET_ALIASES
 from .config import MODELS, ROOT
 from .schemas import GlobalMatch
 
-BASE = Path("/mnt/hdd2/BioMatrix/models")
+BASE = Path(os.getenv("BIOMATRIX_EXT_MODELS") or "/mnt/hdd2/BioMatrix/models")
+
+
+def model_path(subpath):
+    """Use an explicit external root, then a local artifact, then the desktop root."""
+    if os.getenv("BIOMATRIX_EXT_MODELS"):
+        return BASE / subpath
+    local = MODELS / subpath
+    return local if local.exists() else BASE / subpath
+
 BIRD = "birdnet_v3_global"
 PERCH = "perch_v2_global"
 CLAP = "animalclap_open_vocab"
@@ -52,7 +61,7 @@ def bird_labels():
 
 @lru_cache(maxsize=1)
 def perch_labels():
-    folder = BASE / "perch_v2"
+    folder = model_path("perch_v2")
     names = (folder / "labels.csv").read_text().splitlines()[1:]
     codes = (folder / "perch_v2_ebird_classes.csv").read_text().splitlines()[1:]
     if len(names) != 14795:
@@ -117,7 +126,7 @@ def perch_session():
     from .perch import PerchEncoder
 
     # Reuse the verified CPU loader. Global inference reads the unsliced label head.
-    return PerchEncoder(["Pavo cristatus"], device="cpu").session
+    return PerchEncoder(["Pavo cristatus"], device="cpu", model_dir=model_path("perch_v2")).session
 
 
 def perch_scores(clips):
@@ -131,7 +140,7 @@ def perch_scores(clips):
 def clap_model():
     from .animalclap import AnimalCLAP
 
-    with np.load(BASE / "pretrained_global/animalclap_atlas_text.npz") as data:
+    with np.load(model_path("pretrained_global/animalclap_atlas_text.npz")) as data:
         labels = [(str(n), "", "Unknown") for n in data["names"]]
         matrix = data["embeddings"]
     if matrix.shape != (len(labels), 512) or not np.allclose(
