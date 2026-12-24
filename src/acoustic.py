@@ -64,9 +64,10 @@ def score_windows(bundle, prior, embedding, context, matched, calls=None):
     return scores, noise, novelty, outcomes
 
 
-def encode_windows(encoder, clips, detector=None, context=True):
+def encode_windows(encoder, clips, detector=None, context=True, *, global_scores=None):
     """Both models see the same four-second, mono 32 kHz clips."""
-    result = encoder.encode(clips, 32000, return_context=context)
+    options = {"global_scores": global_scores} if global_scores is not None else {}
+    result = encoder.encode(clips, 32000, return_context=context, **options)
     prior, embedding = result[:2]
     calls = None
     if detector is not None:

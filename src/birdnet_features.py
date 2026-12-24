@@ -79,7 +79,7 @@ class BirdnetEncoder:
         human = scores[:, self.human_index]
         return np.column_stack((np.maximum(outside, human), noise, outside, human))
 
-    def encode(self, clips, sample_rate=SAMPLE_RATE, return_context=False):
+    def encode(self, clips, sample_rate=SAMPLE_RATE, return_context=False, *, global_scores=None):
         from math import gcd
 
         divisor = gcd(32000, sample_rate)
@@ -102,6 +102,8 @@ class BirdnetEncoder:
         embeddings = embeddings.cpu().numpy()
         count = len(arrays)
         scores = np.maximum(scores[:count], scores[count:])
+        if global_scores is not None:
+            global_scores.append(scores)
         embeddings = (embeddings[:count] + embeddings[count:]) / 2
         known = np.zeros((len(arrays), len(self.indices)), dtype=np.float32)
         known[:, self.matched] = scores[:, np.asarray(self.indices)[self.matched]]

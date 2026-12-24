@@ -4,7 +4,7 @@ import json
 from collections import defaultdict
 from functools import lru_cache
 
-from .config import MODELS
+from .config import MODELS, vision_metrics_path
 from .ecology import context_for
 from .schemas import Candidate, ModalityEvidence, Prediction
 
@@ -19,7 +19,7 @@ def modality_reliability():
         else "vision"
     )
     for modality, prefix in [("audio", "birdnet"), ("image", choice)]:
-        path = MODELS / f"{prefix}_metrics.json"
+        path = vision_metrics_path(prefix) if modality == "image" else MODELS / f"{prefix}_metrics.json"
         if path.exists():
             score = json.loads(path.read_text()).get("validation_macro_f1")
             if score is not None:
@@ -67,10 +67,14 @@ def fuse(
     policy="gated",
     gate=GATE,
     trace=None,
+    audio_weight=None,
+    disagreement_floor=None,
 ) -> Prediction:
     if not evidence:
         raise ValueError("At least one observation is required")
     reliability = modality_reliability()
+    if audio_weight is not None:
+        reliability = {**reliability, "audio": audio_weight}
     if policy not in ("legacy", "unweighted", "gated"):
         raise ValueError("Invalid fusion policy")
     biological = [item for item in evidence if item.classification != "noise"]
@@ -155,10 +159,19 @@ def fuse(
             disagree = bool(
                 audio.candidates and audio.candidates[0].species != image.candidates[0].species
             )
-            if trusted_audio and trusted_image and disagree:
+            # Opt-in review of non-noise disagreement, even below the decisive gate.
+            review = (
+                disagreement_floor is not None
+                and disagree
+                and audio.candidates[0].confidence >= disagreement_floor
+                and audio.quality >= AUDIO_DECISIVE_QUALITY
+                and image.classification == "known"
+            )
+            if review or (trusted_audio and trusted_image and disagree):
                 conflict = True
                 outcome = "ambiguous"
-            if not trusted_audio and trusted_image:
+                resolved = False
+            if not review and not trusted_audio and trusted_image:
                 conflict = False
                 outcome = "known"
                 resolved = False
@@ -187,8 +200,9 @@ def fuse(
     )
     if vision_led:
         confidence = image.confidence
-    if outcome in ("unknown", "ambiguous"):
-        confidence = min(confidence, 0.6 if outcome == "unknown" else 0.45)
+    cap = {"unknown": 0.6, "ambiguous": 0.45}.get(outcome)
+    if cap is not None:
+        confidence = min(confidence, cap)
     if trace is not None:
         trace.update(
             vision_led=vision_led,
@@ -222,7 +236,7 @@ def fuse(
     priority = min(1.0, priority)
     if trace is not None:
         trace["priority_terms"] = terms
-    names = ", ".join(candidate.species for candidate in candidates[:2])
+    leader = candidates[0].species if candidates else None
     if outcome == "noise":
         explanation = "The available observations show strong background or environmental interference evidence. Review is low priority."
     elif outcome == "unknown":
@@ -233,8 +247,8 @@ def fuse(
         explanation = "Available evidence is uncertain or inconsistent. Additional clear imagery, recordings or field context may help resolve this observation."
     else:
         explanation = (
-            f"The trained recognition model identifies {names} as the leading candidate evidence."
-            if names
+            f"The trained recognition model identifies {leader} as the leading candidate based on available evidence."
+            if leader
             else "The available biological evidence is consistent with a known class."
         )
     if vision_led:
@@ -251,6 +265,7 @@ def fuse(
         classification=outcome,
         candidates=candidates,
         confidence=confidence,
+        confidence_cap=cap,
         novelty_score=novelty,
         noise_score=noise,
         investigation_priority=priority,

@@ -40,3 +40,17 @@ htmlcov/
 /predictions.jsonl
 /output.jsonl
 /call_review.json
+
+# Frontend backup, linked dependencies and local QA
+/frontend.bak/
+/frontend/node_modules
+/frontend/dist/
+/frontend/.qa*.py
+/frontend/.vite/
+/frontend/.cache/
+/frontend/coverage/
+/frontend/playwright-report/
+/frontend/test-results/
+*.tsbuildinfo
+*.log
+.DS_Store

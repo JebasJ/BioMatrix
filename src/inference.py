@@ -249,7 +249,12 @@ class WildlifeModels:
                 if (MODELS / "vision_selection.json").exists()
                 else "vision"
             )
-            vision = joblib.load(MODELS / f"{choice}.joblib")
+            if choice == "bioclip2":
+                from .vision_bioclip import load_vision_bundle
+
+                vision = load_vision_bundle()
+            else:
+                vision = joblib.load(MODELS / f"{choice}.joblib")
             self._vision_choice = choice
             self._vision_bundle = vision
             self._vision_backbone = vision.get("backbone", "resnet18")
@@ -368,7 +373,9 @@ class WildlifeModels:
         self._ensure_vision_models()
         return self._vision_encoder
 
-    def analyze_audio(self, samples, sample_rate=32000):
+    def analyze_audio(self, samples, sample_rate=32000, *, use_pretrained_global=False):
+        global_scores = [] if use_pretrained_global else None
+        source_clips = []
         duration = len(samples) / sample_rate
         base_samples = (
             resample_poly(samples, SAMPLE_RATE, sample_rate).astype(np.float32)
@@ -383,7 +390,6 @@ class WildlifeModels:
             if sample_rate != 32000:
                 samples = resample_poly(samples, 32000, sample_rate).astype(np.float32)
             width = 128000
-            source_clips = []
             for start in starts:
                 offset = int(32000 * start)
                 clip = samples[offset : offset + width]
@@ -392,7 +398,8 @@ class WildlifeModels:
             with self.lock:
                 chunks = [
                     encode_windows(
-                        self.birdnet, source_clips[i : i + 12], self.call_detector, use_context
+                        self.birdnet, source_clips[i : i + 12], self.call_detector, use_context,
+                        **({"global_scores": global_scores} if use_pretrained_global else {}),
                     )
                     for i in range(0, len(source_clips), 12)
                 ]
@@ -622,7 +629,15 @@ class WildlifeModels:
             notes.append(
                 "Multiple species candidates occur within a recording window; overlapping calls are possible."
             )
+        extra = {}
+        if use_pretrained_global:
+            from .pretrained_audio import global_review
+
+            extra = global_review(outcome, source_clips, global_scores, useful, self.audio_classes)
+        elif outcome == "noise":
+            extra = {"suppressed_reason": "noise_rejected"}
         return ModalityEvidence(
+            **extra,
             modality="audio",
             classification=outcome,
             candidates=candidates,
@@ -718,9 +733,11 @@ class WildlifeModels:
                     )
         return regions
 
-    def analyze_image(self, image):
+    def analyze_image(self, image, *, use_pretrained_global=True):
         self._ensure_vision_models()
         if self._vision_backbone == "bioclip2":
+            from .vision_zero_shot import visual_review
+            from .config import vision_version
             from .vision_bioclip import crop_animal, embed_bioclip2, score_bioclip2_bundle
 
             with self.lock:
@@ -803,6 +820,10 @@ class WildlifeModels:
                 candidates = sorted(
                     by_species.values(), key=lambda candidate: -candidate.confidence
                 )[:5]
+            review = {}
+            if use_pretrained_global or outcome == "noise":
+                review = visual_review(embs[0], outcome, candidates)
+                review["global_matches"] = review.get("zero_shot_hints", [])
             return ModalityEvidence(
                 modality="image",
                 classification=outcome,
@@ -812,6 +833,9 @@ class WildlifeModels:
                 noise_score=float(noise[0]),
                 quality=quality,
                 regions=regions,
+                vision_class_count=len(self.vision_classes),
+                vision_version=vision_version(),
+                **review,
                 notes=[
                     self.vision_name + " and local species classifier.",
                     "Image quality may affect identification.",

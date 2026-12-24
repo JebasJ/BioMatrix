@@ -1,0 +1,479 @@
+{
+  "Acritillas indica": {
+    "src": "/species_portraits/acritillas_indica.jpg",
+    "attribution": "(c) markus lilje, some rights reserved (CC BY-NC-ND), uploaded by markus lilje",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/8941226/medium.jpeg",
+    "taxon": 495192,
+    "license": "cc-by-nc-nd",
+    "crop": "center square"
+  },
+  "Acrocephalus dumetorum": {
+    "src": "/species_portraits/acrocephalus_dumetorum.jpg",
+    "attribution": "(c) Olavi60, some rights reserved (CC BY-NC), uploaded by Olavi60",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/79630739/medium.jpeg",
+    "taxon": 116797,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Argusianus argus": {
+    "src": "/species_portraits/argusianus_argus.jpg",
+    "attribution": "(c) Don-Jean Leandri-Breton, all rights reserved, uploaded by Don-Jean Leandri-Breton",
+    "source": "https://static.inaturalist.org/photos/73019525/medium.jpg",
+    "taxon": 144264,
+    "license": null,
+    "crop": "center square"
+  },
+  "Buceros bicornis": {
+    "src": "/species_portraits/buceros_bicornis.jpg",
+    "attribution": "(c) SAVE Thitiphon, all rights reserved, uploaded by SAVE Thitiphon",
+    "source": "https://static.inaturalist.org/photos/443859613/medium.jpg",
+    "taxon": 5536,
+    "license": null,
+    "crop": "center square"
+  },
+  "Chalcophaps indica": {
+    "src": "/species_portraits/chalcophaps_indica.jpg",
+    "attribution": "(c) Murugesh Nateshan, some rights reserved (CC BY-NC), uploaded by Murugesh Nateshan",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/90707654/medium.jpg",
+    "taxon": 508097,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Culicicapa ceylonensis": {
+    "src": "/species_portraits/culicicapa_ceylonensis.jpg",
+    "attribution": "(c) Ingeborg van Leeuwen, all rights reserved",
+    "source": "https://static.inaturalist.org/photos/28594635/medium.jpg",
+    "taxon": 116875,
+    "license": null,
+    "crop": [
+      45,
+      5,
+      455,
+      415
+    ]
+  },
+  "Cyornis pallidipes": {
+    "src": "/species_portraits/cyornis_pallidipes.jpg",
+    "attribution": "(c) Ajit Hegde, all rights reserved, uploaded by Ajit Hegde",
+    "source": "https://static.inaturalist.org/photos/29855228/medium.jpg",
+    "taxon": 793242,
+    "license": null,
+    "crop": "center square"
+  },
+  "Dicaeum concolor": {
+    "src": "/species_portraits/dicaeum_concolor.jpg",
+    "attribution": "(c) Carlos N. G. Bocos, all rights reserved, uploaded by Carlos N. G. Bocos",
+    "source": "https://static.inaturalist.org/photos/476644253/medium.jpeg",
+    "taxon": 204501,
+    "license": null,
+    "crop": [
+      139,
+      6,
+      439,
+      306
+    ]
+  },
+  "Dicrurus paradiseus": {
+    "src": "/species_portraits/dicrurus_paradiseus.jpg",
+    "attribution": "(c) Dmitry Ivanov, some rights reserved (CC BY-NC), uploaded by Dmitry Ivanov",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/33078804/medium.jpg",
+    "taxon": 204502,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Dryocopus javensis": {
+    "src": "/species_portraits/dryocopus_javensis.jpg",
+    "attribution": "(c) antonygrossy, some rights reserved (CC BY-NC), uploaded by antonygrossy",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/1894818/medium.jpg",
+    "taxon": 17839,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Ducula badia": {
+    "src": "/species_portraits/ducula_badia.jpg",
+    "attribution": "(c) David Bishop, some rights reserved (CC BY-NC), uploaded by David Bishop",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/432540020/medium.jpg",
+    "taxon": 3246,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Dumetia atriceps": {
+    "src": "/species_portraits/dumetia_atriceps.jpg",
+    "attribution": "(c) Melvin Jaison, some rights reserved (CC BY-NC), uploaded by Melvin Jaison",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/73081731/medium.jpg",
+    "taxon": 1289446,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Elephas maximus": {
+    "src": "/species_portraits/elephas_maximus.jpg",
+    "attribution": "(c) Mousam Ray, some rights reserved (CC BY-NC), uploaded by Mousam Ray",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/2035244/medium.jpg",
+    "taxon": 43697,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Ficedula nigrorufa": {
+    "src": "/species_portraits/ficedula_nigrorufa.jpg",
+    "attribution": "(c) Antony Grossy, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/12545785/medium.jpg",
+    "taxon": 13116,
+    "license": "cc-by-sa",
+    "crop": [
+      132,
+      66,
+      412,
+      346
+    ]
+  },
+  "Gallus gallus": {
+    "src": "/species_portraits/gallus_gallus.jpg",
+    "attribution": "(c) Julien Renoult, some rights reserved (CC BY), uploaded by Julien Renoult",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/3784873/medium.jpg",
+    "taxon": 882,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Gallus sonneratii": {
+    "src": "/species_portraits/gallus_sonneratii.jpg",
+    "attribution": "(c) Avinash Bhagat, some rights reserved (CC BY-NC), uploaded by Avinash Bhagat",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/299701492/medium.jpeg",
+    "taxon": 880,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Geokichla citrina": {
+    "src": "/species_portraits/geokichla_citrina.jpg",
+    "attribution": "(c) Pravin Kawale, some rights reserved (CC BY-NC), uploaded by Pravin Kawale",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/84320863/medium.jpeg",
+    "taxon": 201215,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Gracula indica": {
+    "src": "/species_portraits/gracula_indica.jpg",
+    "attribution": "(c) PJeganathan, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/56032960/medium.jpg",
+    "taxon": 145092,
+    "license": "cc-by-sa",
+    "crop": "center square"
+  },
+  "Helarctos malayanus": {
+    "src": "/species_portraits/helarctos_malayanus.jpg",
+    "attribution": "(c) Wich’yanan (Jay) Limparungpatthanakij, some rights reserved (CC BY-NC), uploaded by Wich’yanan (Jay) Limparungpatthanakij",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/85921248/medium.jpg",
+    "taxon": 41655,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Hypsipetes ganeesa": {
+    "src": "/species_portraits/hypsipetes_ganeesa.jpg",
+    "attribution": "(c) Martin Walsh, some rights reserved (CC BY-NC-ND), uploaded by Martin Walsh",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/184473836/medium.jpg",
+    "taxon": 144909,
+    "license": "cc-by-nc-nd",
+    "crop": "center square"
+  },
+  "Hystrix brachyura": {
+    "src": "/species_portraits/hystrix_brachyura.jpg",
+    "attribution": "(c) TIWA ONGIN, all rights reserved, uploaded by TIWA ONGIN",
+    "source": "https://static.inaturalist.org/photos/161864422/medium.png",
+    "taxon": 44172,
+    "license": null,
+    "crop": "center square"
+  },
+  "Iole indica": {
+    "src": "/species_portraits/iole_indica.jpg",
+    "attribution": "(c) markus lilje, some rights reserved (CC BY-NC-ND), uploaded by markus lilje",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/8941226/medium.jpeg",
+    "taxon": 14679,
+    "license": "cc-by-nc-nd",
+    "crop": "center square"
+  },
+  "Irena puella": {
+    "src": "/species_portraits/irena_puella.jpg",
+    "attribution": "(c) Ivan Neo, some rights reserved (CC BY-NC), uploaded by Ivan Neo",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/250703581/medium.jpg",
+    "taxon": 12013,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Larvivora brunnea": {
+    "src": "/species_portraits/larvivora_brunnea.jpg",
+    "attribution": "(c) Wikimedia Commons, some rights reserved (CC BY)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/147630/medium.jpg",
+    "taxon": 145059,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Leptocoma minima": {
+    "src": "/species_portraits/leptocoma_minima.jpg",
+    "attribution": "(c) Avinash Bhagat, some rights reserved (CC BY-NC), uploaded by Avinash Bhagat",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/297789054/medium.jpg",
+    "taxon": 145147,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Loriculus vernalis": {
+    "src": "/species_portraits/loriculus_vernalis.jpg",
+    "attribution": "(c) prajath, some rights reserved (CC BY-NC)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/103731438/medium.jpg",
+    "taxon": 18974,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Macaca arctoides": {
+    "src": "/species_portraits/macaca_arctoides.jpg",
+    "attribution": "(c) Karen Nichols, all rights reserved, uploaded by Karen Nichols",
+    "source": "https://static.inaturalist.org/photos/442272079/medium.jpg",
+    "taxon": 43445,
+    "license": null,
+    "crop": "center square"
+  },
+  "Macaca nemestrina": {
+    "src": "/species_portraits/macaca_nemestrina.jpg",
+    "attribution": "(c) Ettore Balocchi, some rights reserved (CC BY)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/439724126/medium.jpg",
+    "taxon": 43455,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Martes flavigula": {
+    "src": "/species_portraits/martes_flavigula.jpg",
+    "attribution": "(c) udaydw, some rights reserved (CC BY-NC)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/661176198/medium.jpg",
+    "taxon": 41791,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Muntiacus muntjak": {
+    "src": "/species_portraits/muntiacus_muntjak.jpg",
+    "attribution": "(c) Mark Bolnik, some rights reserved (CC BY), uploaded by Mark Bolnik",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/34068208/medium.jpg",
+    "taxon": 42186,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Muscicapa dauurica": {
+    "src": "/species_portraits/muscicapa_dauurica.jpg",
+    "attribution": "(c) Kim, Hyun-tae, some rights reserved (CC BY), uploaded by Kim, Hyun-tae",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/2741350/medium.jpg",
+    "taxon": 512431,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Muscicapa latirostris": {
+    "src": "/species_portraits/muscicapa_latirostris.jpg",
+    "attribution": "(c) Lip Kee, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/245410/medium.jpg",
+    "taxon": 201188,
+    "license": "cc-by-sa",
+    "crop": "center square"
+  },
+  "Muscicapa muttui": {
+    "src": "/species_portraits/muscicapa_muttui.jpg",
+    "attribution": "(c) Sriram Reddy, all rights reserved, uploaded by Sriram Reddy",
+    "source": "https://static.inaturalist.org/photos/102257612/medium.jpg",
+    "taxon": 12976,
+    "license": null,
+    "crop": "center square"
+  },
+  "Myophonus horsfieldii": {
+    "src": "/species_portraits/myophonus_horsfieldii.jpg",
+    "attribution": "(c) PJeganathan, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/59329256/medium.jpg",
+    "taxon": 59848,
+    "license": "cc-by-sa",
+    "crop": "center square"
+  },
+  "Ocyceros griseus": {
+    "src": "/species_portraits/ocyceros_griseus.jpg",
+    "attribution": "(c) Jayakrishnan InfoLab, all rights reserved, uploaded by Jayakrishnan InfoLab",
+    "source": "https://static.inaturalist.org/photos/20708459/medium.jpeg",
+    "taxon": 5538,
+    "license": null,
+    "crop": "center square"
+  },
+  "Paguma larvata": {
+    "src": "/species_portraits/paguma_larvata.jpg",
+    "attribution": "(c) 57Andrew, some rights reserved (CC BY-NC-ND), uploaded by 57Andrew",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/25629960/medium.jpg",
+    "taxon": 41625,
+    "license": "cc-by-nc-nd",
+    "crop": "center square"
+  },
+  "Panthera tigris": {
+    "src": "/species_portraits/panthera_tigris.jpg",
+    "attribution": "(c) omveerchoudhary, some rights reserved (CC BY-NC)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/13207883/medium.jpg",
+    "taxon": 41967,
+    "license": "cc-by-nc",
+    "crop": [
+      175,
+      5,
+      455,
+      285
+    ]
+  },
+  "Pardofelis temminckii": {
+    "src": "/species_portraits/pardofelis_temminckii.jpg",
+    "attribution": "(c) Joachim S. Müller, some rights reserved (CC BY-NC-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/211612/medium.jpg",
+    "taxon": 74846,
+    "license": "cc-by-nc-sa",
+    "crop": "center square"
+  },
+  "Pellorneum ruficeps": {
+    "src": "/species_portraits/pellorneum_ruficeps.jpg",
+    "attribution": "(c) Chan Chee Keong, all rights reserved, uploaded by Chan Chee Keong",
+    "source": "https://static.inaturalist.org/photos/459885695/medium.jpg",
+    "taxon": 15093,
+    "license": null,
+    "crop": "center square"
+  },
+  "Phylloscopus magnirostris": {
+    "src": "/species_portraits/phylloscopus_magnirostris.jpg",
+    "attribution": "(c) markus lilje, some rights reserved (CC BY-NC-ND), uploaded by markus lilje",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/9519871/medium.jpeg",
+    "taxon": 117033,
+    "license": "cc-by-nc-nd",
+    "crop": [
+      115,
+      40,
+      405,
+      330
+    ]
+  },
+  "Phylloscopus nitidus": {
+    "src": "/species_portraits/phylloscopus_nitidus.jpg",
+    "attribution": "(c) Геннадий Колотин, some rights reserved (CC BY-NC), uploaded by Геннадий Колотин",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/208254975/medium.jpg",
+    "taxon": 144925,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Phylloscopus trochiloides": {
+    "src": "/species_portraits/phylloscopus_trochiloides.jpg",
+    "attribution": "(c) Александр, some rights reserved (CC BY-NC-SA), uploaded by Александр",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/153892605/medium.jpg",
+    "taxon": 117054,
+    "license": "cc-by-nc-sa",
+    "crop": [
+      118,
+      20,
+      408,
+      310
+    ]
+  },
+  "Pomatorhinus horsfieldii": {
+    "src": "/species_portraits/pomatorhinus_horsfieldii.jpg",
+    "attribution": "(c) VINOD UDHWANI, some rights reserved (CC BY-NC), uploaded by VINOD UDHWANI",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/1872637/medium.jpg",
+    "taxon": 15270,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Psilopogon malabaricus": {
+    "src": "/species_portraits/psilopogon_malabaricus.jpg",
+    "attribution": "(c) Renjith Jacob Mathews, some rights reserved (CC BY), uploaded by Renjith Jacob Mathews",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/267921684/medium.jpeg",
+    "taxon": 367519,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Psilopogon viridis": {
+    "src": "/species_portraits/psilopogon_viridis.jpg",
+    "attribution": "(c) Sandeep, some rights reserved (CC BY)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/52258/medium.jpg",
+    "taxon": 367536,
+    "license": "cc-by",
+    "crop": "center square"
+  },
+  "Pycnonotus jocosus": {
+    "src": "/species_portraits/pycnonotus_jocosus.jpg",
+    "attribution": "(c) Dhruva Punde, some rights reserved (CC BY-NC), uploaded by Dhruva Punde",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/721207271/medium.jpg",
+    "taxon": 14591,
+    "license": "cc-by-nc",
+    "crop": [
+      65,
+      20,
+      325,
+      280
+    ]
+  },
+  "Rhopocichla atriceps": {
+    "src": "/species_portraits/rhopocichla_atriceps.jpg",
+    "attribution": "(c) Melvin Jaison, some rights reserved (CC BY-NC), uploaded by Melvin Jaison",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/73081731/medium.jpg",
+    "taxon": 15638,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Rusa unicolor": {
+    "src": "/species_portraits/rusa_unicolor.jpg",
+    "attribution": "(c) Rashityagi, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/366789669/medium.jpg",
+    "taxon": 75053,
+    "license": "cc-by-sa",
+    "crop": [
+      172,
+      0,
+      452,
+      280
+    ]
+  },
+  "Sus scrofa": {
+    "src": "/species_portraits/sus_scrofa.jpg",
+    "attribution": "(c) Nathalie Hausser, some rights reserved (CC BY-NC-ND)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/414500081/medium.jpg",
+    "taxon": 42134,
+    "license": "cc-by-nc-nd",
+    "crop": [
+      45,
+      25,
+      350,
+      330
+    ]
+  },
+  "Tapirus indicus": {
+    "src": "/species_portraits/tapirus_indicus.jpg",
+    "attribution": "(c) Royle Safaris, some rights reserved (CC BY-NC), uploaded by Royle Safaris",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/299796044/medium.jpg",
+    "taxon": 43356,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Trochalopteron fairbanki": {
+    "src": "/species_portraits/trochalopteron_fairbanki.jpg",
+    "attribution": "(c) Chandru0072, some rights reserved (CC BY-SA)",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/245242/medium.jpg",
+    "taxon": 339857,
+    "license": "cc-by-sa",
+    "crop": "center square"
+  },
+  "Ursus thibetanus": {
+    "src": "/species_portraits/ursus_thibetanus.jpg",
+    "attribution": "(c) 武亦乾 Yiqian Wu, some rights reserved (CC BY-NC), uploaded by 武亦乾 Yiqian Wu",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/280918640/medium.jpg",
+    "taxon": 41647,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  },
+  "Zosterops palpebrosus": {
+    "src": "/species_portraits/zosterops_palpebrosus.jpg",
+    "attribution": "(c) VarmaX, some rights reserved (CC BY-NC-SA), uploaded by VarmaX",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/157901084/medium.jpeg",
+    "taxon": 980260,
+    "license": "cc-by-nc-sa",
+    "crop": "center square"
+  },
+  "Ailurus fulgens": {
+    "src": "/species_portraits/ailurus_fulgens.jpg",
+    "attribution": "(c) pfaucher, some rights reserved (CC BY-NC), uploaded by pfaucher",
+    "source": "https://inaturalist-open-data.s3.amazonaws.com/photos/26989188/medium.jpeg",
+    "taxon": 41653,
+    "license": "cc-by-nc",
+    "crop": "center square"
+  }
+}

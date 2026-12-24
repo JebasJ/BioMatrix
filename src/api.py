@@ -1,6 +1,7 @@
 """FastAPI application for the biodiversity discovery dashboard."""
 
 import json
+import os
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -15,7 +16,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .adaption_explain import explain as adaption_explain
-from .config import DASHBOARD, MODELS, PROCESSED, PRODUCTION_AUDIO, ROOT, WINDOW_SECONDS
+from .config import (
+    DASHBOARD,
+    MODELS,
+    PROCESSED,
+    PRODUCTION_AUDIO,
+    ROOT,
+    WINDOW_SECONDS,
+    vision_metrics_path,
+    vision_version,
+)
 from .ecology import overview
 from .features import decode_audio, open_image, spectrogram
 from .inference import get_models
@@ -119,18 +129,31 @@ def summary():
         MODELS / "audio_metrics.json", {}
     )
     vision_choice = read_json(MODELS / "vision_selection.json", {"prefix": "vision"})["prefix"]
-    vision = read_json(MODELS / f"{vision_choice}_metrics.json", {})
+    vision = read_json(vision_metrics_path(vision_choice), {})
     discovery = read_json(discovery_path(), {})
+    production = read_json(MODELS / "audio_production/metrics.json", {})
     return {
         "ghost_population_ready": all(
             (MODELS / "ghost_population" / f).is_file() for f in ("summary.json", "field_plan.json")
         ),
         "audit": audit,
-        "audio": audio,
+        "audio": {
+            "policy": PRODUCTION_AUDIO,
+            "classes": audio.get("classes", []),
+            "test": production.get("original", {}).get(PRODUCTION_AUDIO, {}),
+        },
+        "audio_legacy_birdnet": audio,
         "audio_policy": PRODUCTION_AUDIO,
-        "audio_production": read_json(MODELS / "audio_production/metrics.json", {}),
+        "audio_production": production,
         "audio_baseline": read_json(MODELS / "audio_metrics.json", {}),
         "vision": vision,
+        "vision_class_count": len(vision.get("classes", [])),
+        "audio_local_class_count": len(audio.get("classes", [])),
+        "pretrained_global_vocab": {
+            "birdnet": 11725, "perch_v2": 14795, "bioclip2_atlas": 178,
+            "animalclap_enabled": os.getenv("BIOMATRIX_ENABLE_ANIMALCLAP") == "1",
+        },
+        "vision_version": vision_version() if vision_choice == "bioclip2" else vision_choice,
         "vision_baseline": read_json(MODELS / "vision_metrics.json", {}),
         "cluster_count": len(discovery.get("clusters", [])),
         "shared_neighbors_ready": discovery_path(shared=True).is_file(),
@@ -239,6 +262,7 @@ async def analyze(
     latitude: Annotated[float | None, Form()] = None,
     longitude: Annotated[float | None, Form()] = None,
     timestamp: Annotated[str | None, Form()] = None,
+    use_pretrained_global: Annotated[bool, Form()] = True,
     use_adaption: Annotated[bool, Form()] = True,
     sensitivity: Annotated[bool, Form()] = False,
 ):
@@ -270,7 +294,7 @@ async def analyze(
                         max_seconds=60,
                         sample_rate_target=32000,
                     )
-                evidence.append(await run_in_threadpool(models.analyze_audio, signal, 32000))
+                evidence.append(await run_in_threadpool(models.analyze_audio, signal, 32000, use_pretrained_global=use_pretrained_global))
             if image or image_sample:
                 if image_sample:
                     item = get_sample(image_sample, "image")
@@ -280,7 +304,7 @@ async def analyze(
                     image_path = await save_upload(image, temp, "image")
                 picture = await run_in_threadpool(open_image, image_path)
                 picture.thumbnail((1600, 1600))
-                evidence.append(await run_in_threadpool(models.analyze_image, picture))
+                evidence.append(await run_in_threadpool(models.analyze_image, picture, use_pretrained_global=use_pretrained_global))
         if len(selected) == 1 and len(evidence) == 1:
             item = selected[0]
             if latitude is None and longitude is None:

@@ -1,10 +1,10 @@
 # Reproduce data and training
 
-Run these commands from the repository root after [setting up the environment](../README.md#run-locally).
+Run these commands from the repository root after [setting up the environment](usage.md#setup). Check the [required files](usage.md#local-files) and [vision v2 instructions](usage.md#vision-v2) for the current 50-species head.
 
 ## Local artifacts
 
-Choose the workflow before downloading or training anything. A fresh checkout can run the [source-only tests](../README.md#tests). The [Ghost Population bonus](../README.md#ghost-population) runs directly from its six CSVs. The wildlife workflows use the following local files.
+Choose the workflow before downloading or training anything. A fresh checkout can run the [source-only tests](usage.md#tests). The [Ghost Population bonus](usage.md#ghost-population) runs directly from its six CSVs. The wildlife workflows use the following local files.
 
 | Workflow | Important inputs |
 | --- | --- |
@@ -276,7 +276,7 @@ Run these commands offline with the original BirdNET checkpoint and audio caches
 .venv/bin/python -m src.benchmark_batch --audio-variant noise_review
 ```
 
-Read `noise.json`, `warblr.json`, `focal.json` and `noise_review/batch_seek.json` under `models/audio_review/`. The first command selects a rule on validation and stops before testing if the frozen rule differs. Outside-vocabulary species names in the diagnostic report identify the largest model scores. Only the `unknown` flag reaches review. Use [the batch CLI](../README.md#offline-jsonl-batch) with `--audio-variant noise_review` to try it on a separate output file. This experiment runs independently of margin review.
+Read `noise.json`, `warblr.json`, `focal.json` and `noise_review/batch_seek.json` under `models/audio_review/`. The first command selects a rule on validation and stops before testing if the frozen rule differs. Outside-vocabulary species names in the diagnostic report identify the largest model scores. Only the `unknown` flag reaches review. Use [the batch CLI](usage.md#offline-jsonl-batch) with `--audio-variant noise_review` to try it on a separate output file. This experiment runs independently of margin review.
 
 ## Call-centered audio comparison
 
@@ -324,7 +324,7 @@ Prepare the [reserved sessions](#screened-birdnet-and-independent-checks), [foca
 
 The [evaluator](../src/evaluate_discovery.py) checks split separation, recomputed window embeddings, contributor selection and decoded audio hashes. Each four-second input has three candidate two-second views at offsets 0, 1 and 2. Choose the largest logit margin over local species, human and equipment scores. For the profile variants, concatenate unit embeddings with outside-animal probabilities divided by their L2 norm floored at 0.1, then normalize again.
 
-Compare production HDBSCAN with average linkage at cosine cutoffs 0.20 to 0.95 in steps of 0.05. Average linkage requires two distinct sessions per group. Select on validation pair F1, breaking ties by precision and then the stricter cutoff for each representation. The run stops if the selected method differs from the [offline review command](../README.md#recurring-call-review).
+Compare production HDBSCAN with average linkage at cosine cutoffs 0.20 to 0.95 in steps of 0.05. Average linkage requires two distinct sessions per group. Select on validation pair F1, breaking ties by precision and then the stricter cutoff for each representation. The run stops if the selected method differs from the [offline review command](usage.md#recurring-call-review).
 
 Read `models/discovery_experiment/comparison.json` for all [comparisons](../evaluation.md#recurring-unfamiliar-calls) and `recurrences.json` for matches and timestamps. Use `external_flagged` for the operational subset. The `external_all` diagnostic includes missed recordings. The separate `masked_density` diagnostic removes the same 12 global label scores from every external profile after window selection. Neither diagnostic changes the classifier, calibration or production discovery report.
 
@@ -339,7 +339,7 @@ Prepare the [recurring-call inputs](#recurring-unfamiliar-calls), the Type A ann
 
 Retain the [original inventory](../data/README.md#indian-frog-discovery-check) and metadata. Public listings change. The 22 December inventory SHA-256 was `0148ce349fec4932b6eb97e35d8cae2d6e48e4cd36d6d13694be03b6eee5410d`. The evaluator checks the frozen vocabulary, previous contributor names, session exclusions and decoded audio hashes before scoring the new recordings.
 
-Read `models/discovery_experiment/frogs.json`. The `external` section separates full recordings, timed annotations, noise controls and unfamiliar alerts. For pair review, all representations share one default-selected window per file. The [search comparison](../evaluation.md#frog-call-search) uses the first four seconds of each focal file as a query and scans all four-second windows in eligible recordings. Both pools allow one match per contributor and up to five results. Only scoring uses reference species. Use [query mode](../README.md#recurring-call-review) to inspect a particular call.
+Read `models/discovery_experiment/frogs.json`. The `external` section separates full recordings, timed annotations, noise controls and unfamiliar alerts. For pair review, all representations share one default-selected window per file. The [search comparison](../evaluation.md#frog-call-search) uses the first four seconds of each focal file as a query and scans all four-second windows in eligible recordings. Both pools allow one match per contributor and up to five results. Only scoring uses reference species. Use [query mode](usage.md#recurring-call-review) to inspect a particular call.
 
 ## Field soundscape check
 
@@ -403,7 +403,7 @@ Retain `data/expansion/datasets/field_frogs/synonyms.json`, `plan.json` and `inv
 
 ## Automatic field call search
 
-Prepare the [multi-site frog benchmark](#multi-site-birdnet-absent-frog-benchmark), ESC-50, Warblr, the 119 external bird recordings, default BirdNET and its mapped feature index. Run `.venv/bin/python -m src.evaluate_call_scan` offline. The script verifies the field inventory and session IDs, encodes recordings and compares first-window, recurrence and noise-filtered selection, as well as BirdNET, Perch, combined and two-stage encoders on identical noise-masked windows. It writes caches, `report.json` and `encoders.json` under `models/discovery_experiment/call_scan/`. Repeated session IDs in real surveys are supported by the [review CLI](../README.md#recurring-call-review) (`--scan-field` and optional `--scan-encoder combined`). This benchmark requires one file per session.
+Prepare the [multi-site frog benchmark](#multi-site-birdnet-absent-frog-benchmark), ESC-50, Warblr, the 119 external bird recordings, default BirdNET and its mapped feature index. Run `.venv/bin/python -m src.evaluate_call_scan` offline. The script verifies the field inventory and session IDs, encodes recordings and compares first-window, recurrence and noise-filtered selection, as well as BirdNET, Perch, combined and two-stage encoders on identical noise-masked windows. It writes caches, `report.json` and `encoders.json` under `models/discovery_experiment/call_scan/`. Repeated session IDs in real surveys are supported by the [review CLI](usage.md#recurring-call-review) (`--scan-field` and optional `--scan-encoder combined`). This benchmark requires one file per session.
 
 ## Shared-neighbor review
 
@@ -492,6 +492,6 @@ All new large external datasets stay strictly under `data/expansion/datasets/` (
 
 - `collect_trailcam_holdout` + `evaluate_trailcam_openset` + `train_bioclip2` build the `471`-image LILA.science disjoint WCS trail-cam validation/holdout cohorts, deterministically reconstruct the `bc773f3` legacy `cos_energy_zs` baseline via `build_legacy_cos_energy_zs_bundle` so legacy comparisons stay reproducible even after overwriting `models/bioclip2.joblib`, and train/calibrate `eb_knn_hybrid` (`models/bioclip2.joblib`, `5.5 MB`, `models/bioclip2_metrics.json`).
 - `collect_overlap_audio` + `evaluate_audio_overlap_upgrade` fetch `407` strictly disjoint CC-BY-4.0 audio windows (`362` overlapping + `45` single-species: `180` AnuraSet Neotropical frog clips and `4` WABAD `EFFOR` Indonesia soundscapes yielding `227` overlapping 4s windows) and benchmark the exact production lead- and margin-capped 5-view secondary overlap booster (`encode_overlap_subviews` + `augment_overlap_candidates` with recording- / site-day-clustered & dyadic 95% CIs) and session-disjoint `known_svd4_shared` acoustic discovery (`0` shared evaluation groups).
-- `src.discovery --production` writes `models/audio_production/discovery.json` (`hdbscan_density` audio + `empty_svd4_union_knn_k5_c055` visual, initial dashboard view with `useShared: false`), while `src.discovery --production --shared-neighbors` writes `models/audio_production/shared_neighbors.json` (`known_svd4_shared` audio + `empty_svd4_union_knn_k5_c055` visual, toggleable via `?shared_neighbors=true`), keeping dashboard algorithm toggles distinct with matching `audio_clustering` metadata.
+- `src.discovery --production` writes `models/audio_production/discovery.json` (`hdbscan_density` audio + `empty_svd4_union_knn_k5_c055` visual, plain API response), while `src.discovery --production --shared-neighbors` writes `models/audio_production/shared_neighbors.json` (`known_svd4_shared` audio + `empty_svd4_union_knn_k5_c055` visual, the atlas default via `?shared_neighbors=true`), keeping dashboard algorithm toggles distinct with matching `audio_clustering` metadata.
 - `evaluate_clean_calibration` fits and promotes zero-intercept temperature scaling strictly from `clean_cal` (`models/species_confidence.json`) BEFORE scoring the four retrospective evaluation cohorts (`models/clean_hybrid_calibration_evaluation.json`, disclosing `clean_cal` OOF Brier/ECE/log-loss regressions, earlier inspection of those cohorts, 3 shared Western Ghats site-days / 2 recording IDs between raw test and paired-aligned, and external Brier CIs spanning zero).
-- `adaption_synthetic_v2` generates and audits `200` strictly unique, validation-sourced training-only synthetic conflict/out-of-sample examples (`60/60` decisive & confidence-consistent conflicts, `models/adaption_synthetic_v2.jsonl`, `models/adaption_synthetic_v2_audit.json`, no LLM retrain launched).
+- `adaption_synthetic_v2` generates and audits `200` strictly unique, validation-sourced training-only synthetic conflict/out-of-sample examples (`60/60` decisive & confidence-consistent conflicts, `models/adaption_synthetic_v2.jsonl`, `models/adaption_synthetic_v2_audit.json`). The [local LoRA v2 run](../src/train_adaption_lora_v2.py) later trained a fresh adapter with these examples and the original instructions. See the [evaluation and split caveats](../evaluation.md#december-24-verification).

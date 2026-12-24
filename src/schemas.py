@@ -51,7 +51,46 @@ class ImageRegion(BaseModel):
     candidates: list[Candidate] = Field(default_factory=list)
 
 
+class GlobalMatch(BaseModel):
+    source: Literal["birdnet_v3_global", "perch_v2_global", "animalclap_open_vocab", "bioclip2_atlas"]
+    source_label: str
+    scientific_name: str
+    common_name: str
+    taxon_group: str
+    score: float = Field(ge=-1, le=1)
+    score_kind: Literal["raw_probability", "cosine_similarity"]
+    in_trained_vocab: bool
+    in_atlas: bool
+    atlas_slug: str | None = None
+    strong_match: bool
+    corroborating_sources: list[str] = Field(default_factory=list)
+
+
+class VisualHint(GlobalMatch):
+    source: Literal["bioclip2_atlas"] = "bioclip2_atlas"
+    source_label: str = "BioCLIP-2 (178 atlas)"
+    score_kind: Literal["cosine_similarity"] = "cosine_similarity"
+    in_atlas: bool = True
+    scientific_name: str
+    common_name: str
+    atlas_slug: str
+    in_trained_vocab: bool
+    similarity: float = Field(ge=-1, le=1, description="Raw cosine, not a probability")
+
+
+class LookalikeReview(BaseModel):
+    competitor: VisualHint
+    predicted_species: str
+    cosine_margin: float
+
+
 class ModalityEvidence(BaseModel):
+    global_matches: list[GlobalMatch] = Field(default_factory=list)
+    vision_version: str | None = None
+    vision_class_count: int | None = Field(default=None, gt=0)
+    zero_shot_hints: list[VisualHint] = Field(default_factory=list)
+    corroboration_warning: LookalikeReview | None = None
+    suppressed_reason: str | None = None
     modality: Modality
     classification: Classification
     candidates: list[Candidate] = Field(default_factory=list)
@@ -77,3 +116,4 @@ class Prediction(BaseModel):
     explanation: str
     explanation_source: str = "local evidence rules"
     conflict: bool = False
+    confidence_cap: float | None = None

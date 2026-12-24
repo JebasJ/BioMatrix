@@ -19,7 +19,7 @@ from torchvision.transforms import (
     ToTensor,
 )
 
-from .config import MODELS
+from .config import MODELS, VISION_V2, vision_version
 from .open_set import unit_vectors
 
 BIOCLIP2_VISUAL_WEIGHTS = MODELS / "bioclip2_visual.pt"
@@ -35,6 +35,22 @@ BIOCLIP2_TRANSFORM = Compose(
 )
 
 MD_CATEGORIES = {0: "animal", 1: "person", 2: "vehicle"}
+
+
+def load_vision_bundle():
+    import joblib
+
+    version = vision_version()
+    path = VISION_V2 / "classifier.joblib" if version == "v2" else MODELS / "bioclip2.joblib"
+    bundle = joblib.load(path)
+    classes = set(bundle["classes"])
+    if (
+        len(classes) != (50 if version == "v2" else 40)
+        or classes & {"Panthera pardus", "Panthera leo"}
+        or set(bundle["classifier"].classes_) != classes | {"__empty__"}
+    ):
+        raise ValueError(f"Invalid BioCLIP-2 {version} vocabulary")
+    return bundle
 
 
 class _ResidualAttentionBlock(nn.Module):
@@ -125,6 +141,7 @@ def load_bioclip2_visual(
 def embed_bioclip2(
     encoder: BioCLIP2VisionTower, images: list[Image.Image], device: torch.device
 ) -> np.ndarray:
+    """Return unit vectors in input order. Atlas review uses the full frame at index 0."""
     batch = torch.stack([BIOCLIP2_TRANSFORM(img.convert("RGB")) for img in images]).to(device)
     with (
         torch.inference_mode(),
@@ -179,15 +196,21 @@ def _nms(boxes: np.ndarray, scores: np.ndarray, iou_thresh: float = 0.45) -> lis
 class MegaDetectorONNX:
     """Offline ONNX Runtime wrapper for MegaDetector v1000-larch (YOLOv11L)."""
 
-    def __init__(self, onnx_path: Path = MEGADETECTOR_ONNX, *, imgsz: int = 640):
+    def __init__(
+        self, onnx_path: Path = MEGADETECTOR_ONNX, *, imgsz: int = 640, cuda: bool = False
+    ):
         import onnxruntime as ort
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = 4
         opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(
-            str(onnx_path), sess_options=opts, providers=["CPUExecutionProvider"]
+            str(onnx_path),
+            sess_options=opts,
+            providers=["CUDAExecutionProvider"] if cuda else ["CPUExecutionProvider"],
         )
+        if cuda and "CUDAExecutionProvider" not in self.session.get_providers():
+            raise RuntimeError("CUDA MegaDetector requested but unavailable")
         self.input_name = self.session.get_inputs()[0].name
         self.imgsz = imgsz
 

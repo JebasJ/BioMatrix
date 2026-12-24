@@ -1,0 +1,39 @@
+1
+00:00:00,000 --> 00:00:07,929
+BioMatrix: wildlife atlas over the Western Ghats with live Field Pulse weather and dawn-chorus timing.
+
+2
+00:00:08,049 --> 00:00:22,586
+Species dossier for Indian Peafowl with field recording playback and source licensing (cc-by-nc).
+
+3
+00:00:22,706 --> 00:00:31,844
+Dropped pin opens Location and options without auto-attaching; click Add current dropped pin to apply.
+
+4
+00:00:31,964 --> 00:00:52,064
+Known Asian Black Bear (77.93%) on Himalayan terrain, paired with read-only Ecological context.
+
+5
+00:00:52,184 --> 00:01:06,410
+Out-of-catalog image: local model abstains as Unfamiliar, then BioCLIP-2 matches Leopard (cosine 0.741).
+
+6
+00:01:06,530 --> 00:01:18,796
+Non-local bird call: spectrogram shows 2813 Hz peak; BirdNET 3.0 and Perch v2 flag White-throated Kingfisher.
+
+7
+00:01:18,916 --> 00:01:32,734
+Noise gate: background recording flagged at 98.82% noise; global species matches are suppressed.
+
+8
+00:01:32,854 --> 00:01:49,017
+Unknown clusters group unmapped audio and image signals without pinning speculative locations on Earth.
+
+9
+00:01:49,137 --> 00:02:05,134
+Ghost Population corrects survey and firmware drift, then selects 19 BLIND sites (30/30 units, gap 0).
+
+10
+00:02:05,254 --> 00:02:13,360
+BioMatrix: calibrated abstention, pretrained discovery, and drift-aware monitoring in one workspace.

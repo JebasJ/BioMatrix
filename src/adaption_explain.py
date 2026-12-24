@@ -1,6 +1,8 @@
 """Grounded Adaption-hosted scientific explanations for local inference results."""
 
 import json
+import os
+from pathlib import Path
 import re
 import time
 from datetime import UTC, datetime
@@ -128,6 +130,8 @@ def explain(prediction: Prediction, use_adapted=False, *, diagnostics=None):
     context = prediction.model_dump(exclude={"explanation", "explanation_source"})
     # A bounded summary is sufficient for an explanatory model; segment evidence remains in the result.
     for modality in context["modalities"]:
+        for key in ("global_matches", "zero_shot_hints", "corroboration_warning"):
+            modality.pop(key, None)
         modality["segments"] = modality["segments"][:8]
     payload = {"evidence": context, "reference_examples": examples}
     record = {
@@ -188,6 +192,7 @@ def explain(prediction: Prediction, use_adapted=False, *, diagnostics=None):
     record["duration_seconds"] = round(time.monotonic() - start, 2)
     if diagnostics is not None:
         diagnostics.update(record)
-    with (MODELS / "adaption_inference.jsonl").open("a") as f:
+    log_dir = Path(os.environ.get("BIOMATRIX_LOG_DIR", MODELS))
+    with (log_dir / "adaption_inference.jsonl").open("a") as f:
         f.write(json.dumps(record) + "\n")
     return prediction
