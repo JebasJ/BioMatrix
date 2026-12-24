@@ -23,7 +23,7 @@ Source-only checkouts can run tests that have no data dependencies. Inference ne
 | Atlas and ecology | `frontend/public/data/`, GBIF and Weather CSVs under `data/`, Western Ghats annotations, `data/processed/manifest.jsonl`, audit and original sample media |
 | Local reports | `models/audio_production/`, `models/ghost_population/` and `models/species_confidence.json` for eligible audio estimates |
 
-The v2 code looks under `/mnt/hdd2/BioMatrix/models/bioclip2_v2/` for `classifier.joblib` and `metrics.json`. The same installation maps `data/expansion` to `/mnt/hdd2/BioMatrix`. Check [the paths](../src/config.py) before transferring this setup. If either v2 file is absent, the BioCLIP-2 loader selects v1, which requires `models/bioclip2.joblib` and `models/bioclip2_metrics.json`.
+Download team-trained artifacts (`~92 MiB`) from [whale2186/BioMatrix-models](https://huggingface.co/whale2186/BioMatrix-models) with `.venv/bin/python scripts/download_models.py` (add `--dry-run` to preview, `--include-upstream` for Perch v2 and BirdNET 3.0, `--include-lora` for `adaption_lora_v2/`, `--include-animalclap` for optional AnimalCLAP, or `--dest DIR` to override `models/`). By default the v2 loader checks `models/bioclip2_v2/` first, then `BIOMATRIX_VISION_V2` or `BIOMATRIX_EXT_MODELS/bioclip2_v2/` (falling back to the desktop default path in [src/config.py](../src/config.py)). If either `classifier.joblib` or `metrics.json` is absent, BioCLIP-2 selects v1, which requires `models/bioclip2.joblib` and `models/bioclip2_metrics.json`.
 
 ## Servers
 

@@ -9,7 +9,7 @@ BioMatrix identifies wildlife in recordings and camera-trap images, then flags u
 Ooty Hacks 2026 · Mission 02 (Beyond the Canopy) + The Ghost Population bonus<br>
 Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
-[Results](#results) · [Run locally](#run-locally) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
+[Results](#results) · [Run locally](#run-locally) · [Models (Hugging Face)](https://huggingface.co/whale2186/BioMatrix-models) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
 
 ## Field views
 
@@ -69,18 +69,44 @@ Top-1 measures the first candidate before the system decides whether to accept i
 
 ## Run locally
 
-Start with the [Python environment and model files](docs/usage.md#setup). Weights, survey CSVs and generated reports stay outside Git.
+Use Python 3.13, `uv`, Node.js 22 with `npm`, and FFmpeg. Weights, survey CSVs and generated reports stay outside Git. Full CUDA/CPU install notes live in [docs/usage.md](docs/usage.md#setup).
 
-Team-trained artifacts are available on [Hugging Face](https://huggingface.co/whale2186/BioMatrix-models).
-Preview the download with `.venv/bin/python scripts/download_models.py --dry-run`.
-Upstream pretrained weights are fetched separately from their official sources.
+### 1. Install dependencies
+
+```sh
+uv venv --python 3.13 .venv
+# CPU-only PyTorch (for CUDA 12.8, see docs/usage.md#setup)
+uv pip install --python .venv/bin/python torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match
+uv pip install --python .venv/bin/python -r requirements.txt onnxruntime==1.32.0
+npm --prefix frontend install
+```
+
+### 2. Download models from Hugging Face
+
+Team-trained artifacts (`~92 MiB`) are hosted on [whale2186/BioMatrix-models](https://huggingface.co/whale2186/BioMatrix-models) and verified against `SHA256SUMS.txt`.
+
+```sh
+# Preview every source and target path first
+.venv/bin/python scripts/download_models.py --dry-run
+
+# Download team-trained artifacts into ./models/
+.venv/bin/python scripts/download_models.py
+
+# Optional: also fetch Perch v2 + BirdNET 3.0 upstream audio weights
+.venv/bin/python scripts/download_models.py --include-upstream
+```
+
+Additional flags: `--include-lora` adds `adaption_lora_v2/`, `--include-animalclap` fetches optional AnimalCLAP (`~594 MB`), and `--dest DIR` overrides `./models/`. Remaining upstream visual encoders (BioCLIP-2, MegaDetector, DINOv2/ResNet18) are fetched or exported separately from their official sources — `--dry-run` prints the exact commands.
+
+When weights live outside `./models/`, set `BIOMATRIX_EXT_MODELS=/path/to/models` (or `BIOMATRIX_VISION_V2=/path/to/bioclip2_v2`).
+
+### 3. Start the app
 
 ```sh
 # Terminal 1, CPU only
 BIOMATRIX_DEVICE=cpu CUDA_VISIBLE_DEVICES="" .venv/bin/python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
 
 # Terminal 2
-npm --prefix frontend install
 npm --prefix frontend run dev
 ```
 
