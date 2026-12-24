@@ -24,6 +24,8 @@ Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
 <video src="https://github.com/user-attachments/assets/3a61de11-c559-4481-86ff-d7eb1ae463d8" controls width="720"></video>
 
+
+
 ## Two-stage open-set triage
 
 ```mermaid
