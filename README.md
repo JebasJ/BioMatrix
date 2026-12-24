@@ -59,6 +59,17 @@ Top-1 measures the first candidate before the system decides whether to accept i
 | Qwen 3.5 2B LoRA v2 | 40/40 valid JSON responses, 39/40 passed the explanation guard |
 | [Regression checks](evaluation.md#december-24-verification) | Global hints changed 0/377 frozen v1 image decisions. The v5.2 pytest selection passed 124 tests. |
 
+## Adaption Labs
+
+BioMatrix uses [Adaption Labs](https://adaptionlabs.ai/) for dataset adaptation, LoRA adapter training, and optional guarded explanations — never to override calibrated local species decisions:
+
+- **Adaptive Data:** processed `1,650` evidence-instruction examples (`787/1,650` classifications preserved in the export audit).
+- **AutoScientist (LoRA v1):** trained the first `Qwen/Qwen3.5-2B` adapter (`0% → 100%` valid 4-key JSON on 40 held-out cases, `62.5% → 87.5%` guarded acceptance, `2.54×` faster; missed `4/4` decisive conflicts, so deterministic fusion stays authoritative).
+- **Optional hosted explanations:** when `ADAPTION_API_KEY` is configured and the UI toggle is enabled, prediction evidence goes to hosted Gemma inference behind a local evidence guard (falls back to local rules; disabled with `use_adaption=false`).
+- **Local LoRA v2:** trained separately in [src/train_adaption_lora_v2.py](src/train_adaption_lora_v2.py) using the original instructions plus `200` synthetic conflict/out-of-sample examples (`40/40` valid JSON, `39/40` guarded pass; `21/94` validation rows shared original samples with training).
+
+See [audit and evaluation details](evaluation.md#adaption-labs-verification) and [reproduction commands](docs/training.md#adaption-audit-and-export).
+
 ## Limits and sources
 
 - Raw Western Ghats top-1 was 16.4% on the original test and 18.2% on reserved recordings. The global models missed the species on all 60 frog clips.
