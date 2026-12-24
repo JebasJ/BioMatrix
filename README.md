@@ -7,7 +7,7 @@
 BioMatrix identifies wildlife in recordings and camera-trap images, then flags unfamiliar signals for field review.
 
 Ooty Hacks 2026 · Mission 02 (Beyond the Canopy) + The Ghost Population bonus<br>
-Team TekRex (`OTY178`) · Harris Wilfred C (Leader), Yazhini M G, Chandhuru N, Jebas J
+Team TekRex (`OTY178`) · Harris Wilfred C, Yazhini M G, Chandhuru N, Jebas J
 
 [Results](#results) · [Run locally](#run-locally) · [Data and licenses](data/README.md) · [Model and media credits](docs/credits.md)
 
@@ -18,10 +18,11 @@ Team TekRex (`OTY178`) · Harris Wilfred C (Leader), Yazhini M G, Chandhuru N, J
 | [![Western Ghats satellite map with Field Pulse](docs/screenshots/01-atlas-globe.jpg)](docs/screenshots/01-atlas-globe.jpg) <br> Check weather and dawn recording times near Ooty. | [![Indian Peafowl dossier with iNaturalist player](docs/screenshots/02-species-dossier.jpg)](docs/screenshots/02-species-dossier.jpg) <br> Play a peafowl call. The atlas badge predates vision v2. |
 | [![Unfamiliar local image with a leopard suggestion](docs/screenshots/03-vision-global-unlock.jpg)](docs/screenshots/03-vision-global-unlock.jpg) <br> BioCLIP-2 suggests leopard for an unfamiliar image. | [![BirdNET suggests White-throated Kingfisher](docs/screenshots/04-audio-global-unlock.jpg)](docs/screenshots/04-audio-global-unlock.jpg) <br> BirdNET and Perch suggest the same kingfisher. |
 | [![Shared SVD4 review queue and spectrogram](docs/screenshots/05-unknown-discovery.jpg)](docs/screenshots/05-unknown-discovery.jpg) <br> Listen to a representative call from a cluster. | [![Ghost Population occupancy chart and CAL field plan](docs/screenshots/06-ghost-population.jpg)](docs/screenshots/06-ghost-population.jpg) <br> Compare survey waves and inspect the 15-site CAL plan. |
+| [![Two Indian Peafowl photos fused as Known / Agree](docs/screenshots/07-combine-evidence.jpg)](docs/screenshots/07-combine-evidence.jpg) <br> Two peafowl photos agree at 91.43% confidence (50% weight each). | [![Peafowl and Tiger conflict deferred without forcing a winner](docs/screenshots/08-combine-conflict.jpg)](docs/screenshots/08-combine-conflict.jpg) <br> Peafowl (87%) and tiger (86%) conflict and defer for review. |
 
 ## Demo video
 
-<video src="https://github.com/user-attachments/assets/08e55a6f-4b94-44b1-8b53-81d16ad2d2a0" controls width="720"></video>
+<video src="https://github.com/user-attachments/assets/759a5416-1ac4-4b12-8956-4ff7f1a7ce96" controls width="720"></video>
 
 ## Two-stage open-set triage
 
