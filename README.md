@@ -21,7 +21,7 @@ Team TekRex (`OTY178`) · Harris Wilfred C (Leader), Yazhini M G, Chandhuru N, J
 
 ## Demo video
 
-Watch the silent, captioned walkthrough ([MP4, 2:13, 9.5 MB](docs/demo/biomatrix-demo.mp4) · [SRT captions](docs/demo/biomatrix-demo.srt)). It covers the Western Ghats atlas, Indian Peafowl audio dossier, dropped-pin analysis flow, Asian Black Bear with read-only ecological context, BioCLIP-2/BirdNET/Perch global matches, noise gating, Unknown clusters, and the Ghost Population BLIND audit plan.
+<video src="https://github.com/user-attachments/assets/08e55a6f-4b94-44b1-8b53-81d16ad2d2a0" controls width="720"></video>
 
 ## Two-stage open-set triage
 
@@ -93,4 +93,3 @@ Place the [six survey CSVs](docs/usage.md#ghost-population) in `data/ghost_popul
 
 [Offline batches and call review](docs/usage.md#offline-jsonl-batch) · [Training](docs/training.md) · [Evaluation](evaluation.md)
 
-This version includes work after the 22 December development cutoff. [Earlier competition snapshot](https://github.com/JebasJ/BioMatrix/tree/9329be214b59246a1d0c9244f1bf4aa5cc66e198)
